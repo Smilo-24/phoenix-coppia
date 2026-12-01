@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>PHOENIX — Simone &amp; Angela | Rinascita 3D</title>
+  <meta name="description" content="Hub 3D interattivo di coppia per routine settimanale, allenamenti e alimentazione, sincronizzato con Supabase e Virgo.">
+  <meta name="theme-color" content="#ff6b35">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="manifest" href="manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Sfondo WebGL 3D "Phoenix Rising" + Aurora -->
+  <canvas id="phoenix-3d-canvas" aria-hidden="true"></canvas>
+  <div class="bg-aurora" aria-hidden="true"></div>
+
+  <!-- Toast Live Notifications -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- ========================================================================
+       SCHERMATA PIN DI COPPIA
+       ======================================================================== -->
+  <div id="pin-overlay" class="pin-overlay">
+    <div class="pin-card">
+      <div class="pin-logo">🔥</div>
+      <h2>PHOENIX</h2>
+      <p>Spazio privato di <strong>Simone &amp; Angela</strong>.<br>Scegli chi sei e inserisci il PIN di coppia:</p>
+
+      <div class="pin-who-row">
+        <button type="button" class="who-btn active" data-who="simone">🥊 Simone</button>
+        <button type="button" class="who-btn" data-who="angela">🩺 Angela</button>
+      </div>
+
+      <div class="pin-input-row">
+        <input id="pin-input" class="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off">
+        <button id="pin-submit-btn" type="button" class="btn btn-primary">Entra</button>
+      </div>
+      <div id="pin-error" class="pin-error"></div>
+      <div class="pin-hint">PIN iniziale: <code>2025</code> (modificabile nelle impostazioni Cloud).</div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       APP SHELL PRINCIPALE
+       ======================================================================== -->
+  <div id="app-shell" class="app-shell">
+    <!-- Navbar Glass Desktop + Mobile Header -->
+    <header class="navbar">
+      <a href="#hero" class="brand-wrap">
+        <div class="brand-badge">🔥</div>
+        <div>
+          <span class="brand-title">PHOENIX</span>
+          <span class="brand-sub">Simone &amp; Angela</span>
+        </div>
+      </a>
+
+      <nav class="nav-links" aria-label="Navigazione principale">
+        <a href="#routine" class="active">📅 Routine</a>
+        <a href="#allenamenti">🏋️ Allenamenti</a>
+        <a href="#cucina">🥗 Cucina &amp; Spesa</a>
+        <a href="#profilo-bot">🤖 Profilo Bot</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="sync-status-btn" type="button" class="sync-pill" title="Configura Supabase & Sync Virgo">
+          <span class="sync-dot"></span>
+          <span id="sync-status-label">Locale</span>
+        </button>
+        <button id="theme-toggle-btn" type="button" class="icon-btn" title="Cambia tema Scuro / Cucina Chiaro">☀️</button>
+      </div>
+    </header>
+
+    <!-- ======================================================================
+         HERO 3D IMMERSIVO
+         ====================================================================== -->
+    <section id="hero" class="hero">
+      <div class="container">
+        <div class="hero-grid">
+          <div>
+            <span class="kicker">🔥 Rinascita di Coppia · Sync Virgo</span>
+            <h1 class="hero-title">
+              Risorgiamo dalle <span class="gradient-text">Ceneri</span>,<br>un giorno alla volta.
+            </h1>
+            <p class="hero-lead">
+              Zero fuffa motivazionale, zero diete tristi: la nostra vetrina interattiva per incastrare turni,
+              allenamenti e cucina sana insieme — sincronizzata in tempo reale sui nostri telefoni e su Virgo.
+            </p>
+
+            <div class="hero-cta-row">
+              <a href="#routine" class="btn btn-primary">⚡ Apri Oggi</a>
+              <a href="#profilo-bot" class="btn btn-glass">🤖 Compila Profilo Bot</a>
+              <button id="pulse-3d-btn" type="button" class="btn btn-glass">✨ Accendi la Fenice</button>
+            </div>
+
+            <div class="control-strip">
+              <div class="segmented" role="group" aria-label="Utente attivo">
+                <button type="button" class="user-switch-btn active" data-user="simone">🥊 Simone</button>
+                <button type="button" class="user-switch-btn" data-user="angela">🩺 Angela</button>
+              </div>
+              <div class="segmented" role="group" aria-label="Modalità del giorno">
+                <button type="button" class="mode-switch-btn active" data-mode="phoenix">🔥 Fenice</button>
+                <button type="button" class="mode-switch-btn" data-mode="survival">🫂 Sopravvivenza</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Scheda Stato Live della Coppia (Tilt 3D) -->
+          <div class="couple-pulse-card tilt-card">
+            <div class="pulse-top">
+              <div>
+                <div style="font-size:0.75rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Live Couple Pulse</div>
+                <strong id="today-date-label" style="font-family:var(--font-display);font-size:1.1rem;">Oggi</strong>
+              </div>
+              <div class="streak-badge" title="Giorni attivi registrati">
+                <span>🔥</span>
+                <span id="couple-streak-count">1</span>
+                <span style="font-size:0.74rem;font-weight:600;color:var(--text-soft);">giorni</span>
+              </div>
+            </div>
+
+            <div class="partner-mini-grid">
+              <div class="partner-mini simone">
+                <div class="partner-head">
+                  <span class="partner-name">🥊 Simone</span>
+                  <span id="hero-simone-energy" class="energy-chip">⚡ 8/10</span>
+                </div>
+                <p id="hero-simone-note" class="partner-note">«Pronto a risorgere insieme!»</p>
+                <span id="hero-simone-shift" class="partner-shift-tag">Sede S07 + Boxe</span>
+              </div>
+
+              <div class="partner-mini angela">
+                <div class="partner-head">
+                  <span class="partner-name">🩺 Angela</span>
+                  <span id="hero-angela-energy" class="energy-chip">⚡ 7/10</span>
+                </div>
+                <p id="hero-angela-note" class="partner-note">«Compila il tuo profilo Bot!»</p>
+                <span id="hero-angela-shift" class="partner-shift-tag">Turno: Mattina</span>
+              </div>
+            </div>
+
+            <div class="tigelle-meter">
+              <div class="tigelle-top">
+                <span>🫓 Sblocco Tigelle del Sabato</span>
+                <span id="tigelle-pct-label">0%</span>
+              </div>
+              <div class="progress-track">
+                <div id="tigelle-progress-fill" class="progress-fill" style="width: 12%;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SEZIONE 1: ROUTINE SETTIMANALE DI COPPIA & CHECK-IN
+         ====================================================================== -->
+    <section id="routine" class="section reveal">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="kicker">📅 Pilastro 1 · Incastro Reale</span>
+            <h2 class="section-title">Routine Settimanale di Coppia</h2>
+            <p class="section-desc">
+              Tocca un giorno per vedere l'incastro tra S07/ufficio di Simone e il turno di Angela.
+              Cambiando il turno con un tap, lo <strong>Slot Sacro di Coppia</strong> si adatta subito.
+            </p>
+          </div>
+        </div>
+
+        <div id="days-strip" class="days-strip" role="tablist"></div>
+
+        <div class="routine-layout">
+          <!-- Pannello Sinistro: Incastro Giornaliero -->
+          <div class="glass-card tilt-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+              <div>
+                <h3 id="routine-day-title" style="margin:0;font-family:var(--font-display);font-size:1.35rem;">Lunedì</h3>
+                <span id="routine-day-theme" style="font-size:0.84rem;color:var(--text-muted);">Ripartenza &amp; Ritmo</span>
+              </div>
+              <span id="routine-mode-badge" class="card-tag">🔥 Modalità Fenice</span>
+            </div>
+
+            <div class="sacred-banner">
+              <h4 id="sacred-slot-title">✨ Slot Sacro di Coppia</h4>
+              <p id="sacred-slot-desc">Cena cucinata alle 20:30, telefoni in cucina e decompressione insieme.</p>
+            </div>
+
+            <div class="timeline-dual">
+              <div class="shift-box">
+                <div style="font-weight:800;font-family:var(--font-display);margin-bottom:6px;">🥊 Simone</div>
+                <div id="simone-day-work" style="font-size:0.86rem;color:var(--text-soft);margin-bottom:4px;"></div>
+                <div id="simone-day-sport" style="font-size:0.84rem;color:var(--gold);font-weight:600;"></div>
+              </div>
+
+              <div class="shift-box">
+                <div style="font-weight:800;font-family:var(--font-display);margin-bottom:6px;">🩺 Turno Angela (Tap per cambiare)</div>
+                <div id="angela-day-shift-info" style="font-size:0.84rem;color:var(--teal);font-weight:600;"></div>
+                <div id="angela-shift-chips" class="shift-selector-row"></div>
+              </div>
+            </div>
+
+            <div style="font-size:0.83rem;color:var(--text-muted);padding-top:6px;border-top:1px dashed var(--border);">
+              💡 <strong>Regola Anti-Senso di Colpa:</strong> nei giorni post-turno pesante attivate <em>Modalità Sopravvivenza</em> in alto: conta solo 15' di movimento dolce, 1 pasto vero e sonno protetto.
+            </div>
+          </div>
+
+          <!-- Pannello Destro: Check-in Serale di Coppia -->
+          <div class="glass-card tilt-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <h3 style="margin:0;font-family:var(--font-display);font-size:1.25rem;">🔥 Check-in di Oggi</h3>
+              <span id="checkin-active-user-pill" class="card-tag teal">Stai segnando: Simone</span>
+            </div>
+            <p style="margin:6px 0 0;font-size:0.83rem;color:var(--text-muted);">
+              Spunta i 4 pilastri del giorno: il partner vede i tuoi progressi in tempo reale!
+            </p>
+
+            <div id="checkin-list" class="checkin-list"></div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0;">
+              <span style="font-size:0.86rem;font-weight:700;">💧 Acqua bevuta oggi:</span>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <button id="water-minus-btn" type="button" class="icon-btn" style="width:30px;height:30px;">−</button>
+                <strong id="water-liters-label" style="min-width:52px;text-align:center;font-family:var(--font-display);">1.5 L</strong>
+                <button id="water-plus-btn" type="button" class="icon-btn" style="width:30px;height:30px;">+</button>
+              </div>
+            </div>
+
+            <input id="checkin-note-input" type="text" class="input-field" placeholder="Nota veloce di oggi (es. allenamento top, stasera cotti ma felici)...">
+            <button id="save-checkin-btn" type="button" class="btn btn-primary" style="width:100%;margin-top:10px;">
+              🔥 Salva Check-in &amp; Sincronizza
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SEZIONE 2: ALLENAMENTI DI COPPIA & SINGOLI + TIMER HIIT 3D
+         ====================================================================== -->
+    <section id="allenamenti" class="section reveal">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="kicker">🏋️ Pilastro 2 · Forza &amp; Divertimento</span>
+            <h2 class="section-title">Allenamenti Insieme &amp; Singoli</h2>
+            <p class="section-desc">
+              Clicca su qualsiasi card per <strong>girarla in 3D</strong> e vedere esercizi e consigli,
+              oppure carica il circuito direttamente nel Timer HIIT qui sotto.
+            </p>
+          </div>
+
+          <div class="segmented" role="group" aria-label="Filtro allenamenti">
+            <button type="button" class="workout-filter-btn active" data-filter="all">Tutti</button>
+            <button type="button" class="workout-filter-btn" data-filter="coppia">🔥 Insieme</button>
+            <button type="button" class="workout-filter-btn" data-filter="simone">🥊 Simone</button>
+            <button type="button" class="workout-filter-btn" data-filter="angela">🩺 Angela</button>
+          </div>
+        </div>
+
+        <div id="workouts-grid" class="cards-grid-3"></div>
+
+        <!-- Timer HIIT 3D Interattivo -->
+        <div class="timer-panel">
+          <div class="timer-ring-wrap">
+            <svg viewBox="0 0 120 120">
+              <circle class="timer-ring-bg" cx="60" cy="60" r="52"></circle>
+              <circle id="timer-ring-fg" class="timer-ring-fg" cx="60" cy="60" r="52" stroke-dasharray="326.72" stroke-dashoffset="0"></circle>
+            </svg>
+            <div class="timer-ring-text">
+              <div id="timer-digits" class="timer-digits">00:40</div>
+              <div id="timer-phase" class="timer-phase">PRONTI</div>
+            </div>
+          </div>
+
+          <div>
+            <span class="card-tag">⏱️ Timer HIIT di Coppia</span>
+            <h3 id="timer-title" style="margin:0 0 6px;font-family:var(--font-display);font-size:1.35rem;">Circuito Fenice 40/20</h3>
+            <p id="timer-meta" style="margin:0;color:var(--text-muted);font-size:0.88rem;">
+              Round 1 / 4 · 40s lavoro / 20s recupero · Segnale acustico automatico.
+            </p>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;">
+            <button id="timer-start-btn" type="button" class="btn btn-primary">▶️ Avvia</button>
+            <button id="timer-reset-btn" type="button" class="btn btn-glass">↺ Reset</button>
+            <button id="timer-done-btn" type="button" class="btn btn-teal">✅ Segna Fatto</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SEZIONE 3: ALIMENTAZIONE, 1 PIATTO 2 DOSI & SPESA LIVE
+         ====================================================================== -->
+    <section id="cucina" class="section reveal">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="kicker">🥗 Pilastro 3 · Chef Simone &amp; Nutrizione Pulita</span>
+            <h2 class="section-title">Alimentazione, Ricette 3D &amp; Spesa Live</h2>
+            <p class="section-desc">
+              <strong>1 Piatto, 2 Dosi:</strong> si cucina una volta sola con gusto vero e grammature calibrate per entrambi.
+              La lista della spesa si spunta in tempo reale al supermercato.
+            </p>
+          </div>
+          <span id="menu-day-badge" class="card-tag gold">Menu di Lunedì</span>
+        </div>
+
+        <!-- Menu del giorno selezionato -->
+        <div id="daily-meal-grid" class="meal-grid"></div>
+        <p id="menu-chef-note" style="margin:-12px 0 24px;font-size:0.85rem;color:var(--gold);font-weight:600;"></p>
+
+        <!-- Flip-Card 3D Ricettario -->
+        <h3 style="font-family:var(--font-display);margin:0 0 14px;font-size:1.3rem;">👨‍🍳 Ricettario 3D di Casa (Tocca per girare &amp; vedere le dosi)</h3>
+        <div id="recipes-grid" class="cards-grid-3"></div>
+
+        <!-- Lista della Spesa Condivisa Real-Time -->
+        <div class="glass-card grocery-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+            <div>
+              <h3 style="margin:0;font-family:var(--font-display);font-size:1.3rem;">🛒 Lista della Spesa Condivisa</h3>
+              <span id="grocery-counter" style="font-size:0.83rem;color:var(--text-muted);">0 / 0 spuntati</span>
+            </div>
+            <button id="grocery-reset-btn" type="button" class="btn btn-glass btn-sm">↺ Deseleziona tutto</button>
+          </div>
+
+          <form id="grocery-add-form" class="grocery-add-bar">
+            <input id="grocery-name-input" type="text" class="input-field" placeholder="Aggiungi prodotto (es. Salmone fresco)..." required>
+            <input id="grocery-qty-input" type="text" class="input-field" placeholder="Qtà (es. 2 pz)">
+            <select id="grocery-cat-input" class="input-field">
+              <option value="Ortofrutta">🥬 Ortofrutta</option>
+              <option value="Proteine">🥩 Proteine</option>
+              <option value="Frigo">🧀 Frigo</option>
+              <option value="Dispensa">🌾 Dispensa</option>
+            </select>
+            <button type="submit" class="btn btn-primary">+ Aggiungi</button>
+          </form>
+
+          <div id="grocery-columns" class="grocery-columns"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SEZIONE 4: PROFILO PERSONALE STILE BOT TELEGRAM (SIMONE & ANGELA)
+         ====================================================================== -->
+    <section id="profilo-bot" class="section reveal">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="kicker">🤖 Profilo Interattivo · Stile Bot Telegram</span>
+            <h2 class="section-title">La Mia Scheda Personale</h2>
+            <p class="section-desc">
+              Ognuno di voi due può aggiornare i propri obiettivi, gusti, energia, messaggio per l'altro e turni
+              tramite la <strong>chat guidata PhoenixBot</strong> oppure dal pannello rapido a fianco. Tutto si sincronizza su Supabase e nel Vault Virgo!
+            </p>
+          </div>
+
+          <div class="segmented" role="group" aria-label="Profilo da modificare">
+            <button type="button" class="bot-target-btn active" data-target="angela">🩺 Profilo Angela</button>
+            <button type="button" class="bot-target-btn" data-target="simone">🥊 Profilo Simone</button>
+          </div>
+        </div>
+
+        <div class="bot-grid">
+          <!-- Chat Interattiva stile Telegram -->
+          <div class="bot-shell">
+            <div class="bot-topbar">
+              <div class="bot-identity">
+                <div class="bot-avatar">🤖</div>
+                <div>
+                  <strong style="font-family:var(--font-display);display:block;line-height:1.1;">PhoenixBot · Onboarding &amp; Check</strong>
+                  <span id="bot-subtitle" style="font-size:0.75rem;color:var(--teal);">Online · Stai compilando per Angela</span>
+                </div>
+              </div>
+              <button id="bot-restart-btn" type="button" class="btn btn-glass btn-sm">↺ Riavvia Chat</button>
+            </div>
+
+            <div id="bot-messages" class="bot-messages"></div>
+
+            <div class="bot-controls">
+              <div id="bot-quick-replies" class="quick-replies"></div>
+              <form id="bot-chat-form" class="bot-input-row">
+                <input id="bot-chat-input" type="text" class="input-field" placeholder="Scrivi la tua risposta o usa i pulsanti rapidi..." autocomplete="off">
+                <button type="submit" class="btn btn-primary">Invia ➤</button>
+              </form>
+            </div>
+          </div>
+
+          <!-- Scheda Rapida Editabile del Profilo Selezionato -->
+          <div class="glass-card profile-summary-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h3 id="profile-form-title" style="margin:0;font-family:var(--font-display);font-size:1.22rem;">🩺 Scheda Live di Angela</h3>
+              <span class="card-tag teal">Sync Supabase</span>
+            </div>
+
+            <form id="profile-direct-form" style="display:flex;flex-direction:column;gap:10px;">
+              <div>
+                <label class="field-label" for="pf-goal">Obiettivo Rinascita</label>
+                <input id="pf-goal" class="input-field" type="text" placeholder="Es. Tono, leggerezza, energia vera...">
+              </div>
+
+              <div class="form-grid-2">
+                <div>
+                  <label class="field-label" for="pf-weight">Peso attuale (opzionale)</label>
+                  <input id="pf-weight" class="input-field" type="number" step="0.1" placeholder="kg">
+                </div>
+                <div>
+                  <label class="field-label" for="pf-target">Peso target (opzionale)</label>
+                  <input id="pf-target" class="input-field" type="number" step="0.1" placeholder="kg">
+                </div>
+              </div>
+
+              <div class="form-grid-2">
+                <div>
+                  <label class="field-label" for="pf-energy">Energia Oggi (<span id="pf-energy-val">7</span>/10)</label>
+                  <input id="pf-energy" type="range" min="1" max="10" value="7" style="width:100%;accent-color:var(--ember);margin-top:8px;">
+                </div>
+                <div>
+                  <label class="field-label" for="pf-workouts">Allenamenti / settimana</label>
+                  <input id="pf-workouts" class="input-field" type="number" min="1" max="7" value="3">
+                </div>
+              </div>
+
+              <div>
+                <label class="field-label">Sport &amp; Attività Preferite</label>
+                <div id="pf-sports-chips" class="quick-replies" style="margin-bottom:0;"></div>
+              </div>
+
+              <div>
+                <label class="field-label" for="pf-likes">Cibi che ami</label>
+                <input id="pf-likes" class="input-field" type="text">
+              </div>
+
+              <div class="form-grid-2">
+                <div>
+                  <label class="field-label" for="pf-dislikes">Cibi da evitare / allergie</label>
+                  <input id="pf-dislikes" class="input-field" type="text">
+                </div>
+                <div>
+                  <label class="field-label" for="pf-cheat">Sgarro del cuore 👑</label>
+                  <input id="pf-cheat" class="input-field" type="text">
+                </div>
+              </div>
+
+              <div>
+                <label class="field-label" for="pf-note">Messaggio Live per l'altro (appare in Home)</label>
+                <input id="pf-note" class="input-field" type="text" placeholder="Scrivi un messaggio o stato per il partner...">
+              </div>
+
+              <button type="submit" class="btn btn-primary" style="margin-top:4px;">💾 Salva Profilo &amp; Aggiorna Cloud</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer style="text-align:center;padding:34px 18px 18px;color:var(--text-muted);font-size:0.8rem;">
+      🔥 <strong>PHOENIX</strong> · Simone &amp; Angela · Integrato con Vault Virgo (<code>02_corpo/PIANO_COPPIA.md</code>)
+    </footer>
+  </div>
+
+  <!-- Mobile Floating Bottom Dock -->
+  <nav class="mobile-dock" aria-label="Menu mobile">
+    <a href="#hero" class="active"><span class="dock-ico">🔥</span><span>Home</span></a>
+    <a href="#routine"><span class="dock-ico">📅</span><span>Routine</span></a>
+    <a href="#allenamenti"><span class="dock-ico">🏋️</span><span>Sport</span></a>
+    <a href="#cucina"><span class="dock-ico">🥗</span><span>Cucina</span></a>
+    <a href="#profilo-bot"><span class="dock-ico">🤖</span><span>Profilo</span></a>
+  </nav>
+
+  <!-- ========================================================================
+       MODALE CLOUD SYNC SUPABASE & VAULT VIRGO
+       ======================================================================== -->
+  <div id="sync-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sync-modal-title">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3 id="sync-modal-title" style="margin:0;font-family:var(--font-display);font-size:1.3rem;">☁️ Supabase Live &amp; Vault Virgo</h3>
+        <button id="sync-modal-close" type="button" class="icon-btn">✕</button>
+      </div>
+
+      <p style="margin:0 0 14px;font-size:0.86rem;color:var(--text-muted);">
+        Collega il tuo progetto gratuito <strong>Supabase</strong> per sincronizzare in tempo reale profili, turni,
+        check-in e lista spesa tra i telefoni di Simone e Angela. Poi lancia
+        <code>python tools/sync_phoenix_vault.py pull</code> per aggiornare Virgo!
+      </p>
+
+      <div id="sync-modal-status" style="padding:10px 14px;border-radius:12px;background:rgba(255,255,255,0.05);font-size:0.83rem;margin-bottom:14px;">
+        Stato: Modalità Locale (tutto salvato su questo dispositivo).
+      </div>
+
+      <form id="supabase-config-form" style="display:flex;flex-direction:column;gap:10px;">
+        <div>
+          <label class="field-label" for="sb-url-input">Supabase Project URL</label>
+          <input id="sb-url-input" class="input-field" type="url" placeholder="https://xxxxxxxxxxxx.supabase.co">
+        </div>
+        <div>
+          <label class="field-label" for="sb-key-input">Supabase Anon Public Key</label>
+          <input id="sb-key-input" class="input-field" type="password" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...">
+        </div>
+        <div>
+          <label class="field-label" for="couple-pin-input">PIN di Coppia (4 cifre)</label>
+          <input id="couple-pin-input" class="input-field" type="text" maxlength="4" placeholder="2025">
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">
+          <button type="submit" class="btn btn-primary">🔗 Connetti &amp; Sincronizza</button>
+          <button id="seed-cloud-btn" type="button" class="btn btn-teal">⬆️ Invia Dati Iniziali al Cloud</button>
+          <button id="export-virgo-btn" type="button" class="btn btn-glass">📥 Esporta JSON per Virgo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
