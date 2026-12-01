@@ -46,6 +46,80 @@ body.light-mode {
   --shadow-card: 0 14px 32px -12px rgba(15, 23, 42, 0.14);
 }
 
+/* Temi colore personali (indipendenti per Simone e per Angela) */
+body[data-accent="emerald"] {
+  --ember: #10b981;
+  --gold: #34d399;
+  --amber-glow: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  --border-glow: rgba(16, 185, 129, 0.42);
+  --shadow-ember: 0 10px 30px -8px rgba(16, 185, 129, 0.45);
+}
+
+body[data-accent="rose"] {
+  --ember: #fb7185;
+  --gold: #f472b6;
+  --amber-glow: linear-gradient(135deg, #fb7185 0%, #f43f5e 100%);
+  --border-glow: rgba(251, 113, 133, 0.42);
+  --shadow-ember: 0 10px 30px -8px rgba(244, 63, 94, 0.45);
+}
+
+body[data-accent="ocean"] {
+  --ember: #38bdf8;
+  --gold: #818cf8;
+  --amber-glow: linear-gradient(135deg, #38bdf8 0%, #6366f1 100%);
+  --border-glow: rgba(56, 189, 248, 0.42);
+  --shadow-ember: 0 10px 30px -8px rgba(56, 189, 248, 0.45);
+}
+
+/* Banner Sfida Condivisa della Settimana (impostato da Simone Gestore per entrambi) */
+.shared-challenge-banner {
+  margin-bottom: 18px;
+  padding: 13px 16px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, rgba(255, 107, 53, 0.16), rgba(245, 158, 11, 0.14));
+  border: 1px solid var(--border-glow);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.accent-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.accent-swatch {
+  padding: 8px 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.accent-swatch.active {
+  border-color: var(--ember);
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0 16px var(--border-glow);
+}
+
+.manager-panel {
+  margin-top: 22px;
+  border: 1px solid rgba(245, 158, 11, 0.48);
+  background: linear-gradient(155deg, rgba(245, 158, 11, 0.12), rgba(20, 25, 42, 0.86));
+}
+
+body.light-mode .manager-panel {
+  background: linear-gradient(155deg, rgba(245, 158, 11, 0.14), rgba(255, 255, 255, 0.96));
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
 }

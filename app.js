@@ -63,6 +63,25 @@ const DEFAULT_IDEAS = [
   }
 ];
 
+const DEFAULT_SHARED_CONFIG = {
+  weeklyChallenge: "3 allenamenti a testa + 0 junk food → Sabato serata premio insieme!",
+  customMenus: {}, // es. { lun: { dinner: "...", chefNote: "..." } }
+  sharedWorkouts: []
+};
+
+const DEFAULT_USER_PREFS = {
+  simone: {
+    accent: "ember",
+    mantra: "🔥 Disciplina & Cuore",
+    customWorkouts: []
+  },
+  angela: {
+    accent: "emerald",
+    mantra: "✨ Un passo alla volta",
+    customWorkouts: []
+  }
+};
+
 function loadLocalStore() {
   try {
     const raw = localStorage.getItem(LS_KEY);
@@ -75,7 +94,12 @@ function loadLocalStore() {
         },
         grocery: Array.isArray(parsed.grocery) && parsed.grocery.length ? parsed.grocery : structuredClone(DEFAULT_GROCERY),
         checkins: parsed.checkins || {},
-        ideas: Array.isArray(parsed.ideas) && parsed.ideas.length ? parsed.ideas : structuredClone(DEFAULT_IDEAS)
+        ideas: Array.isArray(parsed.ideas) && parsed.ideas.length ? parsed.ideas : structuredClone(DEFAULT_IDEAS),
+        sharedConfig: { ...DEFAULT_SHARED_CONFIG, ...(parsed.sharedConfig || {}) },
+        userPrefs: {
+          simone: { ...DEFAULT_USER_PREFS.simone, ...(parsed.userPrefs?.simone || {}) },
+          angela: { ...DEFAULT_USER_PREFS.angela, ...(parsed.userPrefs?.angela || {}) }
+        }
       };
     }
   } catch (e) {
@@ -85,8 +109,22 @@ function loadLocalStore() {
     profiles: structuredClone(DEFAULT_PROFILES),
     grocery: structuredClone(DEFAULT_GROCERY),
     checkins: {},
-    ideas: structuredClone(DEFAULT_IDEAS)
+    ideas: structuredClone(DEFAULT_IDEAS),
+    sharedConfig: structuredClone(DEFAULT_SHARED_CONFIG),
+    userPrefs: structuredClone(DEFAULT_USER_PREFS)
   };
+}
+
+function getFullSharedStatePayload() {
+  return {
+    ideas: store.ideas || [],
+    sharedConfig: store.sharedConfig || structuredClone(DEFAULT_SHARED_CONFIG),
+    userPrefs: store.userPrefs || structuredClone(DEFAULT_USER_PREFS)
+  };
+}
+
+async function syncSharedStateToCloud() {
+  return upsertSharedStateCloud(getFullSharedStatePayload(), activeUser);
 }
 
 let store = loadLocalStore();
@@ -181,9 +219,70 @@ function setActiveUser(uid) {
     b.classList.toggle("active", b.dataset.user === activeUser);
   });
 
+  applyUserPersonalization();
   syncModeButtonsUI();
   renderCheckinPanel();
   renderHeroPulse();
+  renderWorkouts();
+  renderManagerPanel();
+}
+
+function isManager() {
+  return activeUser === "simone";
+}
+
+function applyUserPersonalization() {
+  const prefs = store.userPrefs?.[activeUser] || DEFAULT_USER_PREFS[activeUser];
+  const accent = prefs.accent || "ember";
+  if (accent === "ember") document.body.removeAttribute("data-accent");
+  else document.body.setAttribute("data-accent", accent);
+
+  const mantraChip = document.getElementById("personal-mantra-chip");
+  if (mantraChip) mantraChip.textContent = prefs.mantra || "🔥 Modalità Fenice";
+
+  const titleEl = document.getElementById("personal-app-title");
+  if (titleEl) titleEl.textContent = `🎨 La Versione App di ${store.profiles[activeUser].display_name}`;
+  const badgeEl = document.getElementById("personal-app-user-badge");
+  if (badgeEl) badgeEl.textContent = `Profilo attivo: ${store.profiles[activeUser].display_name}`;
+
+  const mantraInput = document.getElementById("personal-mantra-input");
+  if (mantraInput) mantraInput.value = prefs.mantra || "";
+
+  document.querySelectorAll(".accent-swatch").forEach((sw) => {
+    sw.classList.toggle("active", sw.dataset.accent === accent);
+  });
+
+  // Permessi Gestore per aggiungere allenamenti condivisi
+  const coppiaOpt = document.getElementById("cw-owner-coppia");
+  const ownerSelect = document.getElementById("cw-owner");
+  if (coppiaOpt && ownerSelect) {
+    coppiaOpt.disabled = !isManager();
+    coppiaOpt.hidden = !isManager();
+    if (!isManager() && ownerSelect.value === "coppia") {
+      ownerSelect.value = "mine";
+    }
+  }
+}
+
+function renderManagerPanel() {
+  const panel = document.getElementById("manager-panel");
+  if (!panel) return;
+  panel.style.display = isManager() ? "block" : "none";
+
+  const shared = store.sharedConfig || DEFAULT_SHARED_CONFIG;
+  const challengeText = document.getElementById("shared-challenge-text");
+  if (challengeText) challengeText.textContent = shared.weeklyChallenge || DEFAULT_SHARED_CONFIG.weeklyChallenge;
+
+  if (!isManager()) return;
+  const dayObj = DAYS.find((d) => d.key === selectedDayKey) || DAYS[0];
+  const dayNameEl = document.getElementById("mgr-day-name");
+  if (dayNameEl) dayNameEl.textContent = dayObj.label;
+
+  const customDay = shared.customMenus?.[selectedDayKey] || {};
+  const baseDay = WEEKLY_MENU[selectedDayKey] || WEEKLY_MENU.lun;
+  document.getElementById("mgr-challenge-input").value = shared.weeklyChallenge || "";
+  document.getElementById("mgr-dinner-input").value = customDay.dinner || baseDay.dinner;
+  document.getElementById("mgr-chef-note-input").value = customDay.chefNote || baseDay.chefNote;
 }
 
 function getCurrentMode() {
@@ -290,6 +389,7 @@ function renderDaysStrip() {
       renderDaysStrip();
       renderRoutineDay();
       renderDailyMenu();
+      renderManagerPanel();
     });
     strip.appendChild(btn);
   });
@@ -438,10 +538,17 @@ function initCheckinEvents() {
 // ============================================================================
 // PILASTRO 2: ALLENAMENTI 3D FLIP-CARD + TIMER HIIT
 // ============================================================================
+function getAllWorkouts() {
+  const sharedExtra = store.sharedConfig?.sharedWorkouts || [];
+  const simoneExtra = store.userPrefs?.simone?.customWorkouts || [];
+  const angelaExtra = store.userPrefs?.angela?.customWorkouts || [];
+  return [...sharedExtra, ...simoneExtra, ...angelaExtra, ...WORKOUTS];
+}
+
 function renderWorkouts() {
   const grid = document.getElementById("workouts-grid");
   grid.innerHTML = "";
-  const list = WORKOUTS.filter((w) => activeWorkoutFilter === "all" || w.owner === activeWorkoutFilter);
+  const list = getAllWorkouts().filter((w) => activeWorkoutFilter === "all" || w.owner === activeWorkoutFilter);
 
   list.forEach((w) => {
     const wrap = document.createElement("div");
@@ -657,7 +764,9 @@ function initTimerControls() {
 // ============================================================================
 function renderDailyMenu() {
   const dayObj = DAYS.find((d) => d.key === selectedDayKey) || DAYS[0];
-  const m = WEEKLY_MENU[selectedDayKey] || WEEKLY_MENU.lun;
+  const base = WEEKLY_MENU[selectedDayKey] || WEEKLY_MENU.lun;
+  const override = store.sharedConfig?.customMenus?.[selectedDayKey] || {};
+  const m = { ...base, ...override };
 
   document.getElementById("menu-day-badge").textContent = `Menu di ${dayObj.label}`;
   document.getElementById("menu-chef-note").textContent = `👨‍🍳 Nota Chef Simone: ${m.chefNote}`;
@@ -1113,7 +1222,7 @@ function renderIdeas() {
       idea.status = isDone ? "open" : "done";
       persistLocal();
       renderIdeas();
-      await upsertSharedStateCloud({ ideas: store.ideas }, activeUser);
+      await syncSharedStateToCloud();
     });
 
     row.querySelector(".g-del").addEventListener("click", async (e) => {
@@ -1121,7 +1230,7 @@ function renderIdeas() {
       store.ideas = store.ideas.filter((x) => x.id !== idea.id);
       persistLocal();
       renderIdeas();
-      await upsertSharedStateCloud({ ideas: store.ideas }, activeUser);
+      await syncSharedStateToCloud();
     });
 
     list.appendChild(row);
@@ -1152,8 +1261,99 @@ function initIdeasEvents() {
     input.value = "";
     scene3dController.pulse();
 
-    const synced = await upsertSharedStateCloud({ ideas: store.ideas }, activeUser);
+    const synced = await syncSharedStateToCloud();
     showToast(synced ? "💡 Idea salvata in tempo reale su Supabase (pronta per Virgo)!" : "💡 Idea salvata in locale!");
+  });
+}
+
+function initPersonalizationAndManagerEvents() {
+  // Scelta Tema Colore Personale (solo per activeUser!)
+  document.querySelectorAll(".accent-swatch").forEach((sw) => {
+    sw.addEventListener("click", async () => {
+      const accent = sw.dataset.accent;
+      store.userPrefs[activeUser] = { ...(store.userPrefs[activeUser] || {}), accent };
+      persistLocal();
+      applyUserPersonalization();
+      scene3dController.pulse();
+      await syncSharedStateToCloud();
+      showToast(`🎨 Stile personale di ${store.profiles[activeUser].display_name} salvato!`);
+    });
+  });
+
+  // Motto personale nella Home
+  document.getElementById("personal-mantra-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const val = document.getElementById("personal-mantra-input").value.trim();
+    store.userPrefs[activeUser] = { ...(store.userPrefs[activeUser] || {}), mantra: val || "🔥 Modalità Fenice" };
+    persistLocal();
+    applyUserPersonalization();
+    await syncSharedStateToCloud();
+    showToast(`✨ Motto personale di ${store.profiles[activeUser].display_name} salvato!`);
+  });
+
+  // Aggiunta Allenamento Personalizzato (personale o condiviso se Simone Gestore)
+  document.getElementById("custom-workout-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const title = document.getElementById("cw-title").value.trim();
+    const duration = document.getElementById("cw-duration").value.trim() || "30 min";
+    const exRaw = document.getElementById("cw-exercises").value.trim();
+    const scope = document.getElementById("cw-owner").value;
+    if (!title || !exRaw) return;
+
+    const owner = scope === "coppia" && isManager() ? "coppia" : activeUser;
+    const newWorkout = {
+      id: `cw-${Date.now()}`,
+      owner,
+      tag: owner === "coppia" ? "👑 GESTORE · INSIEME" : `${store.profiles[activeUser].display_name.toUpperCase()} · PERSONALE`,
+      title,
+      duration,
+      intensity: "Su misura",
+      kcal: "Custom",
+      emoji: owner === "coppia" ? "🔥" : store.profiles[activeUser].avatar_emoji,
+      summary: owner === "coppia" ? "Allenamento condiviso aggiunto da Simone Gestore." : `Allenamento personalizzato nella versione di ${store.profiles[activeUser].display_name}.`,
+      exercises: exRaw.split(",").map((s) => s.trim()).filter(Boolean),
+      timerPreset: { workSec: 40, restSec: 20, rounds: 4, label: title }
+    };
+
+    if (owner === "coppia") {
+      store.sharedConfig.sharedWorkouts = [newWorkout, ...(store.sharedConfig.sharedWorkouts || [])];
+    } else {
+      store.userPrefs[activeUser].customWorkouts = [newWorkout, ...(store.userPrefs[activeUser].customWorkouts || [])];
+    }
+
+    persistLocal();
+    renderWorkouts();
+    document.getElementById("cw-title").value = "";
+    document.getElementById("cw-exercises").value = "";
+    scene3dController.pulse();
+    await syncSharedStateToCloud();
+    showToast(owner === "coppia" ? "👑 Allenamento condiviso pubblicato per entrambi!" : `✅ Allenamento aggiunto alla versione di ${store.profiles[activeUser].display_name}!`);
+  });
+
+  // Pannello Regia Gestore (Solo Simone -> aggiorna live per entrambi!)
+  document.getElementById("manager-shared-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!isManager()) return;
+    const challenge = document.getElementById("mgr-challenge-input").value.trim();
+    const dinner = document.getElementById("mgr-dinner-input").value.trim();
+    const chefNote = document.getElementById("mgr-chef-note-input").value.trim();
+
+    if (challenge) store.sharedConfig.weeklyChallenge = challenge;
+    store.sharedConfig.customMenus = {
+      ...(store.sharedConfig.customMenus || {}),
+      [selectedDayKey]: {
+        ...(store.sharedConfig.customMenus?.[selectedDayKey] || {}),
+        ...(dinner ? { dinner } : {}),
+        ...(chefNote ? { chefNote } : {})
+      }
+    };
+
+    persistLocal();
+    renderManagerPanel();
+    renderDailyMenu();
+    scene3dController.pulse();
+    const synced = await syncSharedStateToCloud();
+    showToast(synced ? "👑 Aggiornamento Gestore pubblicato in tempo reale per entrambi!" : "👑 Salvato in locale!");
   });
 }
 
@@ -1203,6 +1403,15 @@ async function pullCloudIntoStore(silent = false) {
     }
     if (Array.isArray(cloud.state?.ideas)) {
       store.ideas = cloud.state.ideas;
+    }
+    if (cloud.state?.sharedConfig) {
+      store.sharedConfig = { ...DEFAULT_SHARED_CONFIG, ...cloud.state.sharedConfig };
+    }
+    if (cloud.state?.userPrefs) {
+      store.userPrefs = {
+        simone: { ...DEFAULT_USER_PREFS.simone, ...(cloud.state.userPrefs.simone || {}) },
+        angela: { ...DEFAULT_USER_PREFS.angela, ...(cloud.state.userPrefs.angela || {}) }
+      };
     }
     persistLocal();
     renderAllViews();
@@ -1272,7 +1481,7 @@ function initSyncModal() {
     await upsertManyGroceryCloud(store.grocery);
     const todayCheckin = getOrCreateTodayCheckin(activeUser);
     await upsertCheckinCloud(todayCheckin);
-    await upsertSharedStateCloud({ ideas: store.ideas }, activeUser);
+    await syncSharedStateToCloud();
     showToast("⬆️ Dati iniziali di Simone & Angela inviati su Supabase!");
   });
 
@@ -1307,6 +1516,8 @@ function renderAllViews() {
   renderRecipes();
   renderGrocery();
   renderIdeas();
+  applyUserPersonalization();
+  renderManagerPanel();
   populateDirectProfileForm();
   syncModeButtonsUI();
 }
@@ -1372,6 +1583,7 @@ async function bootstrap() {
   initTimerControls();
   initGroceryEvents();
   initIdeasEvents();
+  initPersonalizationAndManagerEvents();
   initBotAndProfileEvents();
   startBotSession("angela");
   initSyncModal();

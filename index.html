@@ -86,6 +86,13 @@
             <h1 class="hero-title">
               Risorgiamo dalle <span class="gradient-text">Ceneri</span>,<br>un giorno alla volta.
             </h1>
+            <div id="shared-challenge-banner" class="shared-challenge-banner">
+              <div>
+                <div style="font-size:0.7rem;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;color:var(--gold);">👑 Sfida di Coppia della Settimana</div>
+                <strong id="shared-challenge-text" style="font-size:0.93rem;">3 allenamenti a testa + 0 junk food → Sabato serata premio insieme!</strong>
+              </div>
+              <span id="personal-mantra-chip" class="card-tag" style="margin:0;">🔥 Modalità Fenice</span>
+            </div>
             <p class="hero-lead">
               Zero fuffa motivazionale, zero diete tristi: la nostra vetrina interattiva per incastrare turni,
               allenamenti e cucina sana insieme — sincronizzata in tempo reale sui nostri telefoni e su Virgo.
@@ -292,6 +299,30 @@
             <button id="timer-done-btn" type="button" class="btn btn-teal">✅ Segna Fatto</button>
           </div>
         </div>
+
+        <!-- Aggiungi Allenamento Personalizzato (Personale o Condiviso se Simone Gestore) -->
+        <div class="glass-card" style="margin-top:20px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+            <div>
+              <h3 style="margin:0;font-family:var(--font-display);font-size:1.18rem;">➕ Aggiungi un Allenamento alla Tua Versione</h3>
+              <span id="custom-workout-scope-hint" style="font-size:0.82rem;color:var(--text-muted);">Ogni utente può aggiungere i propri allenamenti personali; Simone (👑 Gestore) può crearli anche per entrambi.</span>
+            </div>
+          </div>
+          <form id="custom-workout-form" class="idea-composer">
+            <div class="form-grid-2">
+              <input id="cw-title" class="input-field" type="text" placeholder="Nome allenamento (es. Pilates 25' o Corsa Po)" required>
+              <input id="cw-duration" class="input-field" type="text" placeholder="Durata (es. 30 min)" value="30 min">
+            </div>
+            <textarea id="cw-exercises" class="input-field idea-textarea" rows="2" placeholder="Esercizi separati da virgola (es. Riscaldamento 5', Squat 3x15, Plank 3x40s, Stretching)" required></textarea>
+            <div class="idea-composer-footer">
+              <select id="cw-owner" class="input-field idea-cat-select" aria-label="Destinatario allenamento">
+                <option value="mine">👤 Solo nella mia versione</option>
+                <option value="coppia" id="cw-owner-coppia">👑 Condiviso per entrambi (Gestore)</option>
+              </select>
+              <button type="submit" class="btn btn-primary idea-submit-btn">➕ Salva Allenamento</button>
+            </div>
+          </form>
+        </div>
       </div>
     </section>
 
@@ -494,6 +525,63 @@
           </form>
 
           <div id="ideas-list" style="display:flex;flex-direction:column;gap:10px;margin-top:16px;"></div>
+        </div>
+
+        <!-- Personalizzazione Versione Personale (Simone / Angela separati) -->
+        <div class="glass-card" style="margin-top:20px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+            <div>
+              <h3 id="personal-app-title" style="margin:0;font-family:var(--font-display);font-size:1.22rem;">🎨 La Mia Versione dell'App</h3>
+              <span style="font-size:0.83rem;color:var(--text-muted);">Queste scelte valgono <strong>solo per il tuo profilo</strong>: Angela può avere il suo stile e tu il tuo!</span>
+            </div>
+            <span id="personal-app-user-badge" class="card-tag teal">Profilo attivo: Simone</span>
+          </div>
+
+          <div style="margin-bottom:12px;">
+            <label class="field-label">Scegli il tuo Tema Colore Personale</label>
+            <div id="accent-swatches" class="accent-swatches">
+              <button type="button" class="accent-swatch active" data-accent="ember">🔥 Ambra Fenice</button>
+              <button type="button" class="accent-swatch" data-accent="emerald">🌿 Smeraldo Zen</button>
+              <button type="button" class="accent-swatch" data-accent="rose">🌸 Corallo &amp; Rosa</button>
+              <button type="button" class="accent-swatch" data-accent="ocean">🌊 Notte Oceano</button>
+            </div>
+          </div>
+
+          <form id="personal-mantra-form" class="idea-composer-footer">
+            <input id="personal-mantra-input" class="input-field" type="text" placeholder="Il tuo badge/motto personale nella Home (es. Un passo alla volta ✨)">
+            <button type="submit" class="btn btn-glass idea-submit-btn">💾 Salva Mio Stile</button>
+          </form>
+        </div>
+
+        <!-- PANNELLO REGIA GESTORE (Visibile SOLO a Simone) -->
+        <div id="manager-panel" class="glass-card manager-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+            <div>
+              <h3 style="margin:0;font-family:var(--font-display);font-size:1.25rem;">👑 Regia Gestore — Modifiche Live per Entrambi</h3>
+              <span style="font-size:0.83rem;color:var(--text-muted);">Visibile solo a <strong>Simone (Gestore)</strong>. Tutto quello che salvi qui si aggiorna in tempo reale anche sul telefono di Angela!</span>
+            </div>
+            <span class="card-tag gold">👑 Admin Simone</span>
+          </div>
+
+          <form id="manager-shared-form" class="idea-composer">
+            <div>
+              <label class="field-label" for="mgr-challenge-input">Sfida Condivisa della Settimana (Banner Home per entrambi)</label>
+              <input id="mgr-challenge-input" class="input-field" type="text" placeholder="Es. 3 allenamenti a testa + 0 junk → Sabato serata premio!">
+            </div>
+            <div class="form-grid-2">
+              <div>
+                <label class="field-label" for="mgr-dinner-input">Modifica Live Cena di <span id="mgr-day-name">Lunedì</span> (per entrambi)</label>
+                <input id="mgr-dinner-input" class="input-field" type="text" placeholder="Es. Salmone croccante + asparagi + patate">
+              </div>
+              <div>
+                <label class="field-label" for="mgr-chef-note-input">Nota Chef del Giorno (per entrambi)</label>
+                <input id="mgr-chef-note-input" class="input-field" type="text" placeholder="Es. Stasera preparo io alle 20:30!">
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;">
+              <button type="submit" class="btn btn-primary">👑 Pubblica per Entrambi (Real-Time)</button>
+            </div>
+          </form>
         </div>
       </div>
     </section>
