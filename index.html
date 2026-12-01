@@ -63,6 +63,7 @@
         <a href="#allenamenti">🏋️ Allenamenti</a>
         <a href="#cucina">🥗 Cucina &amp; Spesa</a>
         <a href="#profilo-bot">🤖 Profilo Bot</a>
+        <a href="#idee">💡 Idee AI</a>
       </nav>
 
       <div class="nav-actions">
@@ -460,18 +461,53 @@
       </div>
     </section>
 
+    <!-- ======================================================================
+         SEZIONE 5: BACHECA IDEE & MODIFICHE PER VIRGO AI (REAL-TIME)
+         ====================================================================== -->
+    <section id="idee" class="section reveal">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="kicker">💡 Filo Diretto Coppia → Virgo AI</span>
+            <h2 class="section-title">Bacheca Idee &amp; Modifiche</h2>
+            <p class="section-desc">
+              Avete un'idea nuova, una ricetta da aggiungere, un esercizio da cambiare o un ritocco grafico?
+              Scrivetelo qui dal telefono: si salva in <strong>tempo reale su Supabase</strong>, arriva nel Vault Virgo e io lo leggo e lo implemento!
+            </p>
+          </div>
+          <span id="ideas-open-badge" class="card-tag gold">0 aperte</span>
+        </div>
+
+        <div class="glass-card">
+          <form id="idea-add-form" class="grocery-add-bar" style="grid-template-columns: 0.75fr 1.85fr auto;">
+            <select id="idea-cat-input" class="input-field">
+              <option value="✨ Nuova Funzione">✨ Nuova Funzione</option>
+              <option value="🥗 Cucina & Ricette">🥗 Cucina &amp; Ricette</option>
+              <option value="🏋️ Allenamenti">🏋️ Allenamenti</option>
+              <option value="📅 Routine & Turni">📅 Routine &amp; Turni</option>
+              <option value="🎨 Grafica & 3D">🎨 Grafica &amp; 3D</option>
+            </select>
+            <input id="idea-text-input" type="text" class="input-field" placeholder="Scrivi qui cosa aggiungere, modificare o migliorare..." required>
+            <button type="submit" class="btn btn-primary">🚀 Invia Idea</button>
+          </form>
+
+          <div id="ideas-list" style="display:flex;flex-direction:column;gap:10px;margin-top:12px;"></div>
+        </div>
+      </div>
+    </section>
+
     <footer style="text-align:center;padding:34px 18px 18px;color:var(--text-muted);font-size:0.8rem;">
       🔥 <strong>PHOENIX</strong> · Simone &amp; Angela · Integrato con Vault Virgo (<code>02_corpo/PIANO_COPPIA.md</code>)
     </footer>
   </div>
 
   <!-- Mobile Floating Bottom Dock -->
-  <nav class="mobile-dock" aria-label="Menu mobile">
-    <a href="#hero" class="active"><span class="dock-ico">🔥</span><span>Home</span></a>
-    <a href="#routine"><span class="dock-ico">📅</span><span>Routine</span></a>
+  <nav class="mobile-dock" aria-label="Menu mobile" style="grid-template-columns: repeat(5, 1fr);">
+    <a href="#routine" class="active"><span class="dock-ico">📅</span><span>Routine</span></a>
     <a href="#allenamenti"><span class="dock-ico">🏋️</span><span>Sport</span></a>
     <a href="#cucina"><span class="dock-ico">🥗</span><span>Cucina</span></a>
     <a href="#profilo-bot"><span class="dock-ico">🤖</span><span>Profilo</span></a>
+    <a href="#idee"><span class="dock-ico">💡</span><span>Idee</span></a>
   </nav>
 
   <!-- ========================================================================

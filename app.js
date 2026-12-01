@@ -30,7 +30,8 @@ import {
   upsertCheckinCloud,
   upsertGroceryItemCloud,
   upsertManyGroceryCloud,
-  upsertProfileCloud
+  upsertProfileCloud,
+  upsertSharedStateCloud
 } from "./supabase_client.js";
 
 // ============================================================================
@@ -51,6 +52,17 @@ function getTodayDayKey() {
   return map[new Date().getDay()] || "lun";
 }
 
+const DEFAULT_IDEAS = [
+  {
+    id: "idea-welcome",
+    category: "✨ Nuova Funzione",
+    text: "Bacheca attiva! Scrivete qui nuove ricette, esercizi o modifiche alla vetrina: appena mi avvisate in Virgo le leggo e le implemento.",
+    author: "coppia",
+    status: "open",
+    created_at: new Date().toISOString().slice(0, 10)
+  }
+];
+
 function loadLocalStore() {
   try {
     const raw = localStorage.getItem(LS_KEY);
@@ -62,7 +74,8 @@ function loadLocalStore() {
           angela: { ...DEFAULT_PROFILES.angela, ...(parsed.profiles?.angela || {}) }
         },
         grocery: Array.isArray(parsed.grocery) && parsed.grocery.length ? parsed.grocery : structuredClone(DEFAULT_GROCERY),
-        checkins: parsed.checkins || {}
+        checkins: parsed.checkins || {},
+        ideas: Array.isArray(parsed.ideas) && parsed.ideas.length ? parsed.ideas : structuredClone(DEFAULT_IDEAS)
       };
     }
   } catch (e) {
@@ -71,7 +84,8 @@ function loadLocalStore() {
   return {
     profiles: structuredClone(DEFAULT_PROFILES),
     grocery: structuredClone(DEFAULT_GROCERY),
-    checkins: {}
+    checkins: {},
+    ideas: structuredClone(DEFAULT_IDEAS)
   };
 }
 
@@ -1057,6 +1071,93 @@ function initBotAndProfileEvents() {
 }
 
 // ============================================================================
+// SEZIONE 5: BACHECA IDEE & MODIFICHE PER VIRGO AI (REAL-TIME)
+// ============================================================================
+function renderIdeas() {
+  const list = document.getElementById("ideas-list");
+  if (!list) return;
+  list.innerHTML = "";
+
+  const ideas = store.ideas || [];
+  const openCount = ideas.filter((i) => i.status !== "done").length;
+  const badge = document.getElementById("ideas-open-badge");
+  if (badge) badge.textContent = `${openCount} apert${openCount === 1 ? "a" : "e"}`;
+
+  if (!ideas.length) {
+    list.innerHTML = `<div style="font-size:0.86rem;color:var(--text-muted);padding:10px 4px;">Nessuna idea ancora. Scrivi qui sopra cosa vuoi aggiungere o cambiare!</div>`;
+    return;
+  }
+
+  ideas.forEach((idea) => {
+    const isDone = idea.status === "done";
+    const who = idea.author === "simone" ? "🥊 Simone" : idea.author === "angela" ? "🩺 Angela" : "🔥 Coppia";
+    const row = document.createElement("div");
+    row.className = `check-row ${isDone ? "done" : ""}`;
+    row.style.alignItems = "flex-start";
+    row.innerHTML = `
+      <div class="check-left" style="align-items:flex-start;flex:1;">
+        <span class="check-box-ui" style="margin-top:2px;flex-shrink:0;" title="Segna fatta / riapri">${isDone ? "✓" : "💡"}</span>
+        <div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px;">
+            <span class="card-tag ${isDone ? "teal" : ""}" style="margin:0;">${idea.category}</span>
+            <span style="font-size:0.74rem;color:var(--text-muted);">${who} · ${idea.created_at || ""}</span>
+            <span style="font-size:0.72rem;font-weight:800;color:${isDone ? "var(--teal)" : "var(--gold)"};">${isDone ? "✅ Implementata" : "🆕 Da fare"}</span>
+          </div>
+          <div style="font-size:0.9rem;font-weight:600;${isDone ? "text-decoration:line-through;opacity:0.7;" : ""}">${idea.text}</div>
+        </div>
+      </div>
+      <button type="button" class="g-del" title="Elimina idea">✕</button>
+    `;
+
+    row.querySelector(".check-left").addEventListener("click", async () => {
+      idea.status = isDone ? "open" : "done";
+      persistLocal();
+      renderIdeas();
+      await upsertSharedStateCloud({ ideas: store.ideas }, activeUser);
+    });
+
+    row.querySelector(".g-del").addEventListener("click", async (e) => {
+      e.stopPropagation();
+      store.ideas = store.ideas.filter((x) => x.id !== idea.id);
+      persistLocal();
+      renderIdeas();
+      await upsertSharedStateCloud({ ideas: store.ideas }, activeUser);
+    });
+
+    list.appendChild(row);
+  });
+}
+
+function initIdeasEvents() {
+  const form = document.getElementById("idea-add-form");
+  if (!form) return;
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const cat = document.getElementById("idea-cat-input").value;
+    const input = document.getElementById("idea-text-input");
+    const text = input.value.trim();
+    if (!text) return;
+
+    const newIdea = {
+      id: `idea-${Date.now()}`,
+      category: cat,
+      text,
+      author: activeUser,
+      status: "open",
+      created_at: getTodayIso()
+    };
+    store.ideas = [newIdea, ...(store.ideas || [])];
+    persistLocal();
+    renderIdeas();
+    input.value = "";
+    scene3dController.pulse();
+
+    const synced = await upsertSharedStateCloud({ ideas: store.ideas }, activeUser);
+    showToast(synced ? "💡 Idea salvata in tempo reale su Supabase (pronta per Virgo)!" : "💡 Idea salvata in locale!");
+  });
+}
+
+// ============================================================================
 // SUPABASE CLOUD SYNC & MODALE IMPOSTAZIONI
 // ============================================================================
 function updateSyncBadgeUI() {
@@ -1100,6 +1201,9 @@ async function pullCloudIntoStore(silent = false) {
         store.checkins[c.id] = c;
       });
     }
+    if (Array.isArray(cloud.state?.ideas)) {
+      store.ideas = cloud.state.ideas;
+    }
     persistLocal();
     renderAllViews();
     if (!silent) showToast("☁️ Dati aggiornati da Supabase!");
@@ -1115,7 +1219,7 @@ async function connectSupabase() {
       profiles: "👤 Profilo o turni aggiornati dal partner!",
       checkins: "🔥 Nuovo Check-in live registrato!",
       grocery: "🛒 Lista della spesa aggiornata in tempo reale!",
-      state: "✨ Stato condiviso aggiornato!"
+      state: "💡 Bacheca Idee aggiornata in tempo reale!"
     };
     showToast(labelMap[table] || "☁️ Aggiornamento live ricevuto!");
     scene3dController.pulse();
@@ -1168,6 +1272,7 @@ function initSyncModal() {
     await upsertManyGroceryCloud(store.grocery);
     const todayCheckin = getOrCreateTodayCheckin(activeUser);
     await upsertCheckinCloud(todayCheckin);
+    await upsertSharedStateCloud({ ideas: store.ideas }, activeUser);
     showToast("⬆️ Dati iniziali di Simone & Angela inviati su Supabase!");
   });
 
@@ -1201,6 +1306,7 @@ function renderAllViews() {
   renderDailyMenu();
   renderRecipes();
   renderGrocery();
+  renderIdeas();
   populateDirectProfileForm();
   syncModeButtonsUI();
 }
@@ -1265,6 +1371,7 @@ async function bootstrap() {
   initCheckinEvents();
   initTimerControls();
   initGroceryEvents();
+  initIdeasEvents();
   initBotAndProfileEvents();
   startBotSession("angela");
   initSyncModal();
