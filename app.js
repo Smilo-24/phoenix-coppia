@@ -154,7 +154,7 @@ function initPinGate() {
       scene3dController.pulse();
       showToast(`🔥 Bentornat${chosenWho === "angela" ? "a" : "o"} ${store.profiles[chosenWho].display_name}!`);
     } else {
-      pinError.textContent = "PIN errato (default: 2025). Riprova!";
+      pinError.textContent = "PIN errato. 💡 Indizio: l'anno in cui ci siamo conosciuti!";
       pinInput.value = "";
       pinInput.focus();
     }

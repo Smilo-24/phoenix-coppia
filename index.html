@@ -40,7 +40,7 @@
         <button id="pin-submit-btn" type="button" class="btn btn-primary">Entra</button>
       </div>
       <div id="pin-error" class="pin-error"></div>
-      <div class="pin-hint">PIN iniziale: <code>2025</code> (modificabile nelle impostazioni Cloud).</div>
+      <div class="pin-hint">💡 Indizio: l'anno in cui ci siamo conosciuti ✨</div>
     </div>
   </div>
 
@@ -479,19 +479,21 @@
         </div>
 
         <div class="glass-card">
-          <form id="idea-add-form" class="grocery-add-bar" style="grid-template-columns: 0.75fr 1.85fr auto;">
-            <select id="idea-cat-input" class="input-field">
-              <option value="✨ Nuova Funzione">✨ Nuova Funzione</option>
-              <option value="🥗 Cucina & Ricette">🥗 Cucina &amp; Ricette</option>
-              <option value="🏋️ Allenamenti">🏋️ Allenamenti</option>
-              <option value="📅 Routine & Turni">📅 Routine &amp; Turni</option>
-              <option value="🎨 Grafica & 3D">🎨 Grafica &amp; 3D</option>
-            </select>
-            <input id="idea-text-input" type="text" class="input-field" placeholder="Scrivi qui cosa aggiungere, modificare o migliorare..." required>
-            <button type="submit" class="btn btn-primary">🚀 Invia Idea</button>
+          <form id="idea-add-form" class="idea-composer">
+            <textarea id="idea-text-input" class="input-field idea-textarea" rows="3" placeholder="Scrivi qui la tua idea, una modifica, una ricetta o una funzione da aggiungere..." required></textarea>
+            <div class="idea-composer-footer">
+              <select id="idea-cat-input" class="input-field idea-cat-select" aria-label="Categoria idea">
+                <option value="✨ Nuova Funzione">✨ Nuova Funzione</option>
+                <option value="🥗 Cucina & Ricette">🥗 Cucina &amp; Ricette</option>
+                <option value="🏋️ Allenamenti">🏋️ Allenamenti</option>
+                <option value="📅 Routine & Turni">📅 Routine &amp; Turni</option>
+                <option value="🎨 Grafica & 3D">🎨 Grafica &amp; 3D</option>
+              </select>
+              <button type="submit" class="btn btn-primary idea-submit-btn">🚀 Invia Idea</button>
+            </div>
           </form>
 
-          <div id="ideas-list" style="display:flex;flex-direction:column;gap:10px;margin-top:12px;"></div>
+          <div id="ideas-list" style="display:flex;flex-direction:column;gap:10px;margin-top:16px;"></div>
         </div>
       </div>
     </section>
@@ -541,7 +543,7 @@
         </div>
         <div>
           <label class="field-label" for="couple-pin-input">PIN di Coppia (4 cifre)</label>
-          <input id="couple-pin-input" class="input-field" type="text" maxlength="4" placeholder="2025">
+          <input id="couple-pin-input" class="input-field" type="password" inputmode="numeric" maxlength="4" placeholder="••••">
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">
           <button type="submit" class="btn btn-primary">🔗 Connetti &amp; Sincronizza</button>

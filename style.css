@@ -1267,6 +1267,46 @@ body.light-mode .input-field {
   box-shadow: 0 0 0 3px rgba(255, 107, 53, 0.18);
 }
 
+/* Composer spazioso per Bacheca Idee (desktop + mobile friendly) */
+.idea-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.idea-textarea {
+  resize: vertical;
+  min-height: 92px;
+  line-height: 1.5;
+  padding: 13px 15px;
+  font-size: 0.95rem;
+}
+
+.idea-composer-footer {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.idea-cat-select {
+  min-width: 0;
+  cursor: pointer;
+}
+
+@media (max-width: 560px) {
+  .input-field {
+    font-size: 16px; /* previene lo zoom automatico su mobile */
+  }
+  .idea-composer-footer {
+    grid-template-columns: 1fr;
+  }
+  .idea-submit-btn {
+    width: 100%;
+    padding: 13px 18px;
+  }
+}
+
 .grocery-columns {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
