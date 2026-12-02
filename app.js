@@ -1,8 +1,8 @@
 /**
- * app.js — Motore Applicativo PHOENIX (Simone & Angela)
- * Gestisce: PIN, Profilo Attivo, Modalità Fenice/Sopravvivenza, Routine + Incastro Turni,
- * Check-in di Coppia, Flip-Card 3D Allenamenti + Timer HIIT, Menu + Ricette 3D + Spesa Live,
- * Chat Bot Interattiva Profilo Personale (stile Telegram) e Sync Realtime Supabase.
+ * app.js — Motore Applicativo PHOENIX V2 (Simone & Angela)
+ * Navigazione a Tab mobile-first, Messaggino Solo Partner + Risposta Rapida,
+ * Routine & Check-in, Allenamenti espandibili + Timer HIIT, Spesa Live + Menu/Ricette,
+ * Spazio Privato + Modalità Admin esplicita per Simone, Sync Realtime Supabase.
  */
 
 import {
@@ -21,7 +21,7 @@ import {
   WEEKLY_MENU,
   WORKOUTS
 } from "./data.js";
-import { bindTiltCards, initPhoenix3D } from "./scene3d.js";
+import { initPhoenix3D } from "./scene3d.js";
 import {
   deleteGroceryItemCloud,
   fetchAllFromSupabase,
@@ -56,7 +56,7 @@ const DEFAULT_IDEAS = [
   {
     id: "idea-welcome",
     category: "✨ Nuova Funzione",
-    text: "Bacheca attiva! Scrivete qui nuove ricette, esercizi o modifiche alla vetrina: appena mi avvisate in Virgo le leggo e le implemento.",
+    text: "Bacheca attiva! Segnate qui idee nuove (es. svuota-frigo, diario pasti, videoteca film/serie) così le costruiamo insieme.",
     author: "coppia",
     status: "open",
     created_at: new Date().toISOString().slice(0, 10)
@@ -65,7 +65,7 @@ const DEFAULT_IDEAS = [
 
 const DEFAULT_SHARED_CONFIG = {
   weeklyChallenge: "3 allenamenti a testa + 0 junk food → Sabato serata premio insieme!",
-  customMenus: {}, // es. { lun: { dinner: "...", chefNote: "..." } }
+  customMenus: {},
   sharedWorkouts: []
 };
 
@@ -129,9 +129,12 @@ async function syncSharedStateToCloud() {
 
 let store = loadLocalStore();
 let activeUser = localStorage.getItem("phoenix_active_user") || "simone"; // 'simone' | 'angela'
+let activeTab = "oggi"; // 'oggi' | 'sport' | 'cucina' | 'profilo'
+let activeKitchenTab = "spesa"; // 'spesa' | 'menu'
 let selectedDayKey = getTodayDayKey();
 let activeWorkoutFilter = "all";
-let botTargetUser = "angela";
+let adminMode = false; // Attivabile esplicitamente SOLO da Simone
+let profileTargetUser = activeUser; // Di default sempre il proprio profilo (in Admin Simone può ispezionare Angela)
 let scene3dController = { setMode: () => {}, pulse: () => {} };
 
 function persistLocal() {
@@ -140,6 +143,27 @@ function persistLocal() {
   } catch (e) {
     console.warn("[PHOENIX] Errore salvataggio localStorage:", e);
   }
+}
+
+function getPartnerId(uid = activeUser) {
+  return uid === "simone" ? "angela" : "simone";
+}
+
+function isSimone() {
+  return activeUser === "simone";
+}
+
+function isAdminActive() {
+  return activeUser === "simone" && adminMode === true;
+}
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 }
 
 // ============================================================================
@@ -154,14 +178,53 @@ function showToast(msg) {
   container.appendChild(el);
   setTimeout(() => {
     el.style.opacity = "0";
-    el.style.transform = "translateX(18px)";
-    el.style.transition = "all 0.25s ease";
-    setTimeout(() => el.remove(), 260);
-  }, 3200);
+    el.style.transform = "translateY(-8px)";
+    el.style.transition = "all 0.22s ease";
+    setTimeout(() => el.remove(), 240);
+  }, 3000);
 }
 
 // ============================================================================
-// PIN GATE DI COPPIA
+// NAVIGAZIONE A TAB (SPA MOBILE-FIRST)
+// ============================================================================
+function switchTab(tabId) {
+  const valid = ["oggi", "sport", "cucina", "profilo"];
+  if (!valid.includes(tabId)) return;
+  activeTab = tabId;
+
+  document.querySelectorAll(".tab-view").forEach((v) => {
+    v.classList.toggle("active", v.id === `view-${tabId}`);
+  });
+  document.querySelectorAll(".nav-tab-btn, .dock-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === tabId);
+  });
+
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function switchKitchenTab(subId) {
+  activeKitchenTab = subId === "menu" ? "menu" : "spesa";
+  document.querySelectorAll(".subtab-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.kitchenTab === activeKitchenTab);
+  });
+  document.getElementById("kitchen-panel-spesa")?.classList.toggle("active", activeKitchenTab === "spesa");
+  document.getElementById("kitchen-panel-menu")?.classList.toggle("active", activeKitchenTab === "menu");
+}
+
+function initNavigation() {
+  document.querySelectorAll("[data-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+  document.querySelectorAll("[data-tab-jump]").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tabJump));
+  });
+  document.querySelectorAll("[data-kitchen-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => switchKitchenTab(btn.dataset.kitchenTab));
+  });
+}
+
+// ============================================================================
+// PIN GATE & CAMBIO PROFILO
 // ============================================================================
 function initPinGate() {
   const overlay = document.getElementById("pin-overlay");
@@ -171,15 +234,20 @@ function initPinGate() {
 
   if (sessionStorage.getItem("phoenix_unlocked") === "1") {
     overlay.classList.add("hidden");
-    return;
   }
 
   let chosenWho = activeUser;
-  document.querySelectorAll(".who-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.who === chosenWho);
+  const syncPinWhoButtons = () => {
+    document.querySelectorAll("#pin-overlay .who-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.who === chosenWho);
+    });
+  };
+  syncPinWhoButtons();
+
+  document.querySelectorAll("#pin-overlay .who-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       chosenWho = btn.dataset.who;
-      document.querySelectorAll(".who-btn").forEach((b) => b.classList.toggle("active", b.dataset.who === chosenWho));
+      syncPinWhoButtons();
     });
   });
 
@@ -189,6 +257,7 @@ function initPinGate() {
       sessionStorage.setItem("phoenix_unlocked", "1");
       setActiveUser(chosenWho);
       overlay.classList.add("hidden");
+      pinInput.value = "";
       scene3dController.pulse();
       showToast(`🔥 Bentornat${chosenWho === "angela" ? "a" : "o"} ${store.profiles[chosenWho].display_name}!`);
     } else {
@@ -208,27 +277,63 @@ function initPinGate() {
   submitBtn.addEventListener("click", attemptUnlock);
 }
 
+function initSwitchUserModal() {
+  const modal = document.getElementById("switch-user-modal");
+  const openBtn = document.getElementById("active-user-pill");
+  const closeBtn = document.getElementById("switch-modal-close");
+  const lockBtn = document.getElementById("lock-app-btn");
+
+  const openModal = () => {
+    document.querySelectorAll(".switch-choice-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.switchUser === activeUser);
+    });
+    modal.classList.add("open");
+  };
+
+  openBtn?.addEventListener("click", openModal);
+  closeBtn?.addEventListener("click", () => modal.classList.remove("open"));
+  modal?.addEventListener("click", (e) => {
+    if (e.target === modal) modal.classList.remove("open");
+  });
+
+  document.querySelectorAll(".switch-choice-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setActiveUser(btn.dataset.switchUser);
+      modal.classList.remove("open");
+      showToast(`Profilo attivo: ${store.profiles[activeUser].avatar_emoji} ${store.profiles[activeUser].display_name}`);
+    });
+  });
+
+  lockBtn?.addEventListener("click", () => {
+    sessionStorage.removeItem("phoenix_unlocked");
+    modal.classList.remove("open");
+    document.getElementById("pin-overlay")?.classList.remove("hidden");
+  });
+}
+
 // ============================================================================
-// UTENTE ATTIVO & MODALITÀ (FENICE / SOPRAVVIVENZA)
+// UTENTE ATTIVO, PRIVACY & MODALITÀ ADMIN
 // ============================================================================
 function setActiveUser(uid) {
   activeUser = uid === "angela" ? "angela" : "simone";
   localStorage.setItem("phoenix_active_user", activeUser);
 
-  document.querySelectorAll(".user-switch-btn").forEach((b) => {
-    b.classList.toggle("active", b.dataset.user === activeUser);
-  });
+  // Privacy: al cambio utente si disattiva sempre Admin e si punta al proprio profilo
+  adminMode = false;
+  profileTargetUser = activeUser;
 
-  applyUserPersonalization();
-  syncModeButtonsUI();
-  renderCheckinPanel();
-  renderHeroPulse();
-  renderWorkouts();
-  renderManagerPanel();
-}
+  // Aggiorna pill utente nella Topbar
+  const me = store.profiles[activeUser];
+  const pillEmoji = document.getElementById("active-user-pill-emoji");
+  const pillName = document.getElementById("active-user-pill-name");
+  if (pillEmoji) pillEmoji.textContent = me.avatar_emoji;
+  if (pillName) pillName.textContent = me.display_name;
 
-function isManager() {
-  return activeUser === "simone";
+  // Chiude eventuale quick-note aperto
+  document.getElementById("quick-note-form")?.classList.add("hidden");
+
+  renderAllViews();
+  startBotSession(profileTargetUser);
 }
 
 function applyUserPersonalization() {
@@ -241,9 +346,7 @@ function applyUserPersonalization() {
   if (mantraChip) mantraChip.textContent = prefs.mantra || "🔥 Modalità Fenice";
 
   const titleEl = document.getElementById("personal-app-title");
-  if (titleEl) titleEl.textContent = `🎨 La Versione App di ${store.profiles[activeUser].display_name}`;
-  const badgeEl = document.getElementById("personal-app-user-badge");
-  if (badgeEl) badgeEl.textContent = `Profilo attivo: ${store.profiles[activeUser].display_name}`;
+  if (titleEl) titleEl.textContent = `🎨 Stile di ${store.profiles[activeUser].display_name}`;
 
   const mantraInput = document.getElementById("personal-mantra-input");
   if (mantraInput) mantraInput.value = prefs.mantra || "";
@@ -252,28 +355,79 @@ function applyUserPersonalization() {
     sw.classList.toggle("active", sw.dataset.accent === accent);
   });
 
-  // Permessi Gestore per aggiungere allenamenti condivisi
+  // Visibilità opzione "Condiviso per entrambi" nei nuovi allenamenti
   const coppiaOpt = document.getElementById("cw-owner-coppia");
   const ownerSelect = document.getElementById("cw-owner");
+  const hint = document.getElementById("custom-workout-scope-hint");
   if (coppiaOpt && ownerSelect) {
-    coppiaOpt.disabled = !isManager();
-    coppiaOpt.hidden = !isManager();
-    if (!isManager() && ownerSelect.value === "coppia") {
-      ownerSelect.value = "mine";
-    }
+    // Entrambi possono proporre allenamenti condivisi o solo propri!
+    coppiaOpt.disabled = false;
+    coppiaOpt.hidden = false;
+  }
+  if (hint) {
+    hint.textContent = "Puoi salvare l'allenamento solo per te oppure condividerlo per entrambi.";
   }
 }
 
-function renderManagerPanel() {
+function renderAdminSection() {
+  const toggleWrap = document.getElementById("admin-toggle-wrap");
+  const toggleBtn = document.getElementById("toggle-admin-btn");
   const panel = document.getElementById("manager-panel");
-  if (!panel) return;
-  panel.style.display = isManager() ? "block" : "none";
+  const inspectBtn = document.getElementById("admin-switch-inspect-btn");
 
+  // Banner sfida in Home sempre aggiornato per entrambi
   const shared = store.sharedConfig || DEFAULT_SHARED_CONFIG;
   const challengeText = document.getElementById("shared-challenge-text");
   if (challengeText) challengeText.textContent = shared.weeklyChallenge || DEFAULT_SHARED_CONFIG.weeklyChallenge;
 
-  if (!isManager()) return;
+  if (!isSimone()) {
+    toggleWrap?.classList.add("hidden");
+    panel?.classList.add("hidden");
+    return;
+  }
+
+  toggleWrap?.classList.remove("hidden");
+  if (toggleBtn) {
+    toggleBtn.textContent = adminMode ? "👑 Admin Attivo" : "👑 Entra in Admin";
+    toggleBtn.classList.toggle("btn-primary", adminMode);
+    toggleBtn.classList.toggle("btn-soft", !adminMode);
+  }
+
+  if (!adminMode) {
+    panel?.classList.add("hidden");
+    return;
+  }
+
+  panel?.classList.remove("hidden");
+
+  // Panoramica di entrambi (solo in Admin!)
+  const overview = document.getElementById("admin-overview-grid");
+  if (overview) {
+    const todayKey = getTodayDayKey();
+    overview.innerHTML = ["simone", "angela"]
+      .map((uid) => {
+        const p = store.profiles[uid];
+        const ck = getOrCreateTodayCheckin(uid);
+        const doneCount =
+          (ck.movement_done ? 1 : 0) +
+          (ck.clean_food_done ? 1 : 0) +
+          (ck.sleep_screen_done ? 1 : 0) +
+          (ck.couple_moment_done ? 1 : 0);
+        const weightStr = p.current_weight ? `${p.current_weight} kg` : "non inserito";
+        return `
+          <div class="admin-mini-card">
+            <h4>${p.avatar_emoji} ${escapeHtml(p.display_name)}</h4>
+            <div>⚡ Energia: <strong>${p.energy_level || 7}/10</strong> · ⚖️ Peso: <strong>${weightStr}</strong></div>
+            <div>✅ Check-in oggi: <strong>${doneCount}/4</strong> · 💧 ${Number(ck.water_liters || 0).toFixed(1)} L</div>
+            <div>📅 Oggi: ${escapeHtml(p.weekly_shifts?.[todayKey] || "-")}</div>
+            ${ck.note ? `<div style="margin-top:4px;color:var(--text-muted);">📝 "${escapeHtml(ck.note)}"</div>` : ""}
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  // Campi condivisi
   const dayObj = DAYS.find((d) => d.key === selectedDayKey) || DAYS[0];
   const dayNameEl = document.getElementById("mgr-day-name");
   if (dayNameEl) dayNameEl.textContent = dayObj.label;
@@ -283,6 +437,11 @@ function renderManagerPanel() {
   document.getElementById("mgr-challenge-input").value = shared.weeklyChallenge || "";
   document.getElementById("mgr-dinner-input").value = customDay.dinner || baseDay.dinner;
   document.getElementById("mgr-chef-note-input").value = customDay.chefNote || baseDay.chefNote;
+
+  if (inspectBtn) {
+    inspectBtn.textContent =
+      profileTargetUser === "angela" ? "↩️ Torna alla Scheda Simone" : "🔍 Ispeziona Scheda Angela";
+  }
 }
 
 function getCurrentMode() {
@@ -300,8 +459,8 @@ function syncModeButtonsUI() {
 
   const badge = document.getElementById("routine-mode-badge");
   if (badge) {
-    badge.textContent = mode === "survival" ? "🫂 Modalità Sopravvivenza" : "🔥 Modalità Fenice";
-    badge.className = mode === "survival" ? "card-tag teal" : "card-tag";
+    badge.textContent = mode === "survival" ? "🫂 Modalità Soft" : "🔥 Fenice";
+    badge.className = mode === "survival" ? "eyebrow-tag teal" : "eyebrow-tag";
   }
 }
 
@@ -313,14 +472,14 @@ async function setMoodMode(mode) {
   scene3dController.pulse();
   showToast(
     mode === "survival"
-      ? "🫂 Modalità Sopravvivenza attiva: zero sensi di colpa, solo Minimo Vitale."
-      : "🔥 Modalità Fenice attiva: si spinge insieme!"
+      ? "🫂 Modalità Soft attiva: zero pressioni, solo l'essenziale."
+      : "🔥 Modalità Fenice attiva!"
   );
   await upsertProfileCloud(store.profiles[activeUser]);
 }
 
 // ============================================================================
-// HERO PULSE & STREAK DI COPPIA
+// TAB 1 (OGGI): MESSAGGINO SOLO PARTNER + RISPOSTA RAPIDA + STREAK
 // ============================================================================
 function computeWeeklyStats() {
   const entries = Object.values(store.checkins || {});
@@ -336,62 +495,143 @@ function computeWeeklyStats() {
     points += score;
   });
   const streak = Math.max(1, activeDates.size);
-  // Target 70% su ~28 punti coppia nella settimana
   const tigellePct = Math.min(100, Math.round((points / 28) * 100));
   return { streak, tigellePct };
 }
 
-function renderHeroPulse() {
+function renderTodayPartnerCard() {
   const todayFormatted = new Intl.DateTimeFormat("it-IT", {
     weekday: "long",
     day: "numeric",
     month: "long"
   }).format(new Date());
-  document.getElementById("today-date-label").textContent =
-    todayFormatted.charAt(0).toUpperCase() + todayFormatted.slice(1);
+  const dateLabel = todayFormatted.charAt(0).toUpperCase() + todayFormatted.slice(1);
 
-  const s = store.profiles.simone;
-  const a = store.profiles.angela;
+  const me = store.profiles[activeUser];
+  const partnerUid = getPartnerId(activeUser);
+  const partner = store.profiles[partnerUid];
   const todayKey = getTodayDayKey();
 
-  document.getElementById("hero-simone-energy").textContent = `⚡ ${s.energy_level || 8}/10`;
-  document.getElementById("hero-simone-note").textContent = `«${s.status_note || "Pronto a risorgere!"}»`;
-  document.getElementById("hero-simone-shift").textContent = s.weekly_shifts?.[todayKey] || "Sede S07";
+  document.getElementById("today-date-label").textContent = dateLabel;
+  document.getElementById("topbar-date-sub").textContent = dateLabel;
+  document.getElementById("today-greeting").textContent = `Ciao ${me.display_name} ${me.avatar_emoji}`;
 
-  document.getElementById("hero-angela-energy").textContent = `⚡ ${a.energy_level || 7}/10`;
-  document.getElementById("hero-angela-note").textContent = `«${a.status_note || "Compila il profilo Bot!"}»`;
-  document.getElementById("hero-angela-shift").textContent = `Turno: ${a.weekly_shifts?.[todayKey] || "Mattina"}`;
+  // SOLO IL MESSAGGINO DEL PARTNER!
+  document.getElementById("partner-avatar").textContent = partner.avatar_emoji;
+  document.getElementById("partner-msg-eyebrow").textContent = `Messaggino da ${partner.display_name}`;
+  document.getElementById("partner-energy-chip").textContent = `⚡ ${partner.energy_level || 7}/10`;
 
+  const partnerShiftRaw = partner.weekly_shifts?.[todayKey] || (partnerUid === "angela" ? "Mattina" : "Sede S07");
+  document.getElementById("partner-shift-chip").textContent =
+    partnerUid === "angela" ? `Turno: ${partnerShiftRaw}` : partnerShiftRaw;
+
+  const partnerNote = (partner.status_note || "").trim();
+  document.getElementById("partner-msg-text").textContent = partnerNote
+    ? `«${partnerNote}»`
+    : `«${partner.display_name} non ha ancora lasciato un messaggino oggi.»`;
+
+  // Pulsante & form rapido per rispondere / lasciare il PROPRIO messaggino
+  document.getElementById("reply-partner-name").textContent = partner.display_name;
+  document.getElementById("quick-note-label").textContent =
+    `Il tuo messaggino per ${partner.display_name} (lo vedrà subito in Home)`;
+
+  const quickInput = document.getElementById("quick-note-input");
+  const quickEnergy = document.getElementById("quick-energy-range");
+  const quickEnergyVal = document.getElementById("quick-energy-val");
+  if (quickInput && document.activeElement !== quickInput) {
+    quickInput.value = me.status_note || "";
+  }
+  if (quickEnergy) {
+    quickEnergy.value = me.energy_level || 7;
+    if (quickEnergyVal) quickEnergyVal.textContent = String(me.energy_level || 7);
+  }
+
+  // Streak & barra premio sabato
   const { streak, tigellePct } = computeWeeklyStats();
   document.getElementById("couple-streak-count").textContent = String(streak);
   document.getElementById("tigelle-pct-label").textContent =
-    tigellePct >= 70 ? `${tigellePct}% · SBLOCCATE! 🎉` : `${tigellePct}% (target 70%)`;
+    tigellePct >= 70 ? `${tigellePct}% · SBLOCCATO! 🎉` : `${tigellePct}% (target 70%)`;
   document.getElementById("tigelle-progress-fill").style.width = `${Math.max(8, tigellePct)}%`;
 }
 
+function initQuickNoteEvents() {
+  const toggleBtn = document.getElementById("toggle-my-note-btn");
+  const cancelBtn = document.getElementById("cancel-my-note-btn");
+  const form = document.getElementById("quick-note-form");
+  const input = document.getElementById("quick-note-input");
+  const range = document.getElementById("quick-energy-range");
+  const rangeVal = document.getElementById("quick-energy-val");
+
+  toggleBtn?.addEventListener("click", () => {
+    const isHidden = form.classList.toggle("hidden");
+    if (!isHidden) {
+      const me = store.profiles[activeUser];
+      input.value = me.status_note || "";
+      range.value = me.energy_level || 7;
+      rangeVal.textContent = String(me.energy_level || 7);
+      input.focus();
+    }
+  });
+
+  cancelBtn?.addEventListener("click", () => {
+    form.classList.add("hidden");
+  });
+
+  range?.addEventListener("input", () => {
+    rangeVal.textContent = range.value;
+  });
+
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const me = store.profiles[activeUser];
+    const partnerName = store.profiles[getPartnerId(activeUser)].display_name;
+    me.status_note = input.value.trim();
+    me.energy_level = Number(range.value) || 7;
+
+    persistLocal();
+    populateDirectProfileForm();
+    renderAdminSection();
+    form.classList.add("hidden");
+    scene3dController.pulse();
+
+    const synced = await upsertProfileCloud(me);
+    showToast(
+      synced
+        ? `💌 Messaggino inviato! ${partnerName} lo vedrà in Home!`
+        : `💌 Messaggino salvato in locale!`
+    );
+  });
+}
+
 // ============================================================================
-// PILASTRO 1: ROUTINE SETTIMANALE & INCASTRO TURNI
+// ROUTINE SETTIMANALE & INCASTRO TURNI
 // ============================================================================
 function renderDaysStrip() {
-  const strip = document.getElementById("days-strip");
-  strip.innerHTML = "";
+  const strips = [
+    document.getElementById("days-strip"),
+    document.getElementById("kitchen-days-strip")
+  ].filter(Boolean);
+
   const angShifts = store.profiles.angela.weekly_shifts || {};
 
-  DAYS.forEach((d) => {
-    const shiftId = angShifts[d.key] || "Mattina";
-    const shiftMeta = ANGELA_SHIFT_OPTIONS.find((x) => x.id === shiftId) || ANGELA_SHIFT_OPTIONS[0];
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `day-pill ${d.key === selectedDayKey ? "active" : ""}`;
-    btn.innerHTML = `<strong>${d.short}</strong><span>${shiftMeta.emoji} ${shiftMeta.id}</span>`;
-    btn.addEventListener("click", () => {
-      selectedDayKey = d.key;
-      renderDaysStrip();
-      renderRoutineDay();
-      renderDailyMenu();
-      renderManagerPanel();
+  strips.forEach((strip) => {
+    strip.innerHTML = "";
+    DAYS.forEach((d) => {
+      const shiftId = angShifts[d.key] || "Mattina";
+      const shiftMeta = ANGELA_SHIFT_OPTIONS.find((x) => x.id === shiftId) || ANGELA_SHIFT_OPTIONS[0];
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `day-pill ${d.key === selectedDayKey ? "active" : ""}`;
+      btn.innerHTML = `<strong>${d.short}</strong><span>${shiftMeta.emoji} ${shiftMeta.id}</span>`;
+      btn.addEventListener("click", () => {
+        selectedDayKey = d.key;
+        renderDaysStrip();
+        renderRoutineDay();
+        renderDailyMenu();
+        renderAdminSection();
+      });
+      strip.appendChild(btn);
     });
-    strip.appendChild(btn);
   });
 }
 
@@ -403,23 +643,22 @@ function renderRoutineDay() {
   const survival = getCurrentMode() === "survival";
 
   document.getElementById("routine-day-title").textContent = dayObj.label;
-  document.getElementById("routine-day-theme").textContent = dayObj.theme;
+  document.getElementById("routine-day-theme").textContent = `${dayObj.label} · ${dayObj.theme}`;
 
   document.getElementById("simone-day-work").textContent = `💼 ${simoSched.work}`;
   document.getElementById("simone-day-sport").textContent = survival
-    ? "🫂 Sopravvivenza: 20' camminata + stretching serale"
+    ? "🫂 Modalità Soft: 20' camminata + stretching"
     : simoSched.sport;
 
   document.getElementById("angela-day-shift-info").textContent = `${angShift.emoji} ${angShift.id} (${angShift.time})`;
 
   document.getElementById("sacred-slot-title").textContent = survival
-    ? "🫂 Slot Protetto (Modalità Sopravvivenza)"
-    : `✨ Slot Sacro di Coppia — ${dayObj.label}`;
+    ? "🫂 Slot Protetto (Modalità Soft)"
+    : `✨ Incastro di Coppia — ${dayObj.label}`;
   document.getElementById("sacred-slot-desc").textContent = survival
-    ? "Zero pressioni: cena calda preparata da Simone, 15' mobilità schiena e luci spente presto."
+    ? "Zero pressioni: cena calda semplice, mobilità leggera e riposo."
     : angShift.coupleWindow;
 
-  // Chip rapidi per cambiare il turno di Angela con 1 tap
   const chipsWrap = document.getElementById("angela-shift-chips");
   chipsWrap.innerHTML = "";
   ANGELA_SHIFT_OPTIONS.forEach((opt) => {
@@ -435,8 +674,8 @@ function renderRoutineDay() {
       persistLocal();
       renderDaysStrip();
       renderRoutineDay();
-      renderHeroPulse();
-      showToast(`🩺 Turno di Angela (${dayObj.short}) aggiornato: ${opt.id}`);
+      renderTodayPartnerCard();
+      showToast(`🩺 Turno di Angela (${dayObj.short}): ${opt.id}`);
       await upsertProfileCloud(store.profiles.angela);
     });
     chipsWrap.appendChild(chip);
@@ -444,7 +683,7 @@ function renderRoutineDay() {
 }
 
 // ============================================================================
-// CHECK-IN SERALE DI COPPIA
+// CHECK-IN GIORNALIERO
 // ============================================================================
 function getOrCreateTodayCheckin(uid) {
   const today = getTodayIso();
@@ -468,18 +707,18 @@ function getOrCreateTodayCheckin(uid) {
 
 function renderCheckinPanel() {
   const me = getOrCreateTodayCheckin(activeUser);
-  const otherUid = activeUser === "simone" ? "angela" : "simone";
+  const otherUid = getPartnerId(activeUser);
   const other = getOrCreateTodayCheckin(otherUid);
-  const otherEmoji = otherUid === "angela" ? "🩺" : "🥊";
+  const otherEmoji = store.profiles[otherUid].avatar_emoji;
 
   document.getElementById("checkin-active-user-pill").textContent =
-    `Stai segnando: ${store.profiles[activeUser].display_name}`;
+    `${store.profiles[activeUser].avatar_emoji} ${store.profiles[activeUser].display_name}`;
 
   const items = [
-    { field: "movement_done", label: "🏃 Movimento / Allenamento fatto" },
+    { field: "movement_done", label: "🏃 Movimento / Allenamento" },
     { field: "clean_food_done", label: "🥗 Pasti puliti (no junk)" },
-    { field: "sleep_screen_done", label: "🛌 Sonno & Telefono fuori camera" },
-    { field: "couple_moment_done", label: "❤️ Momento di coppia vero (no schermi)" }
+    { field: "sleep_screen_done", label: "🛌 Sonno & no telefono a letto" },
+    { field: "couple_moment_done", label: "❤️ Momento insieme senza schermi" }
   ];
 
   const listEl = document.getElementById("checkin-list");
@@ -494,49 +733,54 @@ function renderCheckinPanel() {
         <span class="check-box-ui">${done ? "✓" : ""}</span>
         <span>${it.label}</span>
       </div>
-      <span class="partner-dot-status" title="Stato del partner">${otherEmoji} ${otherDone ? "✅" : "⏳"}</span>
+      <span class="partner-dot-status" title="Stato partner">${otherEmoji} ${otherDone ? "✅" : "·"}</span>
     `;
     row.addEventListener("click", () => {
       me[it.field] = !me[it.field];
       persistLocal();
       renderCheckinPanel();
-      renderHeroPulse();
+      renderTodayPartnerCard();
+      renderAdminSection();
       if (me[it.field]) scene3dController.pulse();
     });
     listEl.appendChild(row);
   });
 
   document.getElementById("water-liters-label").textContent = `${Number(me.water_liters || 0).toFixed(1)} L`;
-  document.getElementById("checkin-note-input").value = me.note || "";
+  const noteInput = document.getElementById("checkin-note-input");
+  if (noteInput && document.activeElement !== noteInput) {
+    noteInput.value = me.note || "";
+  }
 }
 
 function initCheckinEvents() {
-  document.getElementById("water-minus-btn").addEventListener("click", () => {
+  document.getElementById("water-minus-btn")?.addEventListener("click", () => {
     const me = getOrCreateTodayCheckin(activeUser);
     me.water_liters = Math.max(0, Number(((me.water_liters || 0) - 0.5).toFixed(1)));
     persistLocal();
     renderCheckinPanel();
   });
-  document.getElementById("water-plus-btn").addEventListener("click", () => {
+  document.getElementById("water-plus-btn")?.addEventListener("click", () => {
     const me = getOrCreateTodayCheckin(activeUser);
     me.water_liters = Math.min(5, Number(((me.water_liters || 0) + 0.5).toFixed(1)));
     persistLocal();
     renderCheckinPanel();
   });
-  document.getElementById("save-checkin-btn").addEventListener("click", async () => {
+  document.getElementById("save-checkin-btn")?.addEventListener("click", async () => {
     const me = getOrCreateTodayCheckin(activeUser);
     me.note = document.getElementById("checkin-note-input").value.trim();
     me.mood_mode = getCurrentMode();
     persistLocal();
-    renderHeroPulse();
+    renderTodayPartnerCard();
+    renderAdminSection();
     scene3dController.pulse();
     const synced = await upsertCheckinCloud(me);
-    showToast(synced ? "🔥 Check-in salvato e sincronizzato su Supabase!" : "🔥 Check-in salvato in locale!");
+    showToast(synced ? "✅ Check-in salvato e sincronizzato!" : "✅ Check-in salvato in locale!");
   });
 }
 
 // ============================================================================
-// PILASTRO 2: ALLENAMENTI 3D FLIP-CARD + TIMER HIIT
+// TAB 2 (SPORT): ALLENAMENTI ESPANDIBILI + TIMER HIIT
 // ============================================================================
 function getAllWorkouts() {
   const sharedExtra = store.sharedConfig?.sharedWorkouts || [];
@@ -547,80 +791,66 @@ function getAllWorkouts() {
 
 function renderWorkouts() {
   const grid = document.getElementById("workouts-grid");
+  if (!grid) return;
   grid.innerHTML = "";
   const list = getAllWorkouts().filter((w) => activeWorkoutFilter === "all" || w.owner === activeWorkoutFilter);
 
   list.forEach((w) => {
-    const wrap = document.createElement("div");
-    wrap.className = "flip-wrapper";
+    const card = document.createElement("article");
+    card.className = "item-card";
     const tagClass = w.owner === "angela" ? "teal" : w.owner === "coppia" ? "gold" : "";
 
-    wrap.innerHTML = `
-      <div class="flip-card" data-workout-id="${w.id}">
-        <div class="flip-face front tilt-card">
-          <div>
-            <span class="card-emoji">${w.emoji}</span>
-            <span class="card-tag ${tagClass}">${w.tag}</span>
-            <h3 class="card-title">${w.title}</h3>
-            <div class="card-meta-row">
-              <span class="card-meta-pill">⏱️ ${w.duration}</span>
-              <span class="card-meta-pill">⚡ ${w.intensity}</span>
-              <span class="card-meta-pill">🔥 ${w.kcal}</span>
-            </div>
-            <p style="font-size:0.86rem;color:var(--text-soft);margin:0;">${w.summary}</p>
-          </div>
-          <div class="card-footer-actions">
-            <button type="button" class="btn btn-glass btn-sm flip-trigger">🔄 Dettagli 3D</button>
-            <button type="button" class="btn btn-primary btn-sm load-timer-btn">⏱️ Carica Timer</button>
-          </div>
+    card.innerHTML = `
+      <div>
+        <div class="item-card-top">
+          <span class="eyebrow-tag ${tagClass}">${escapeHtml(w.tag)}</span>
+          <span class="item-emoji">${w.emoji}</span>
         </div>
-
-        <div class="flip-face back">
-          <div>
-            <span class="card-tag ${tagClass}">SEQUENZA ESERCIZI</span>
-            <h4 style="margin:0 0 8px;font-family:var(--font-display);">${w.emoji} ${w.title}</h4>
-            <ul class="card-list">
-              ${w.exercises.map((ex) => `<li>${ex}</li>`).join("")}
-            </ul>
-          </div>
-          <div class="card-footer-actions">
-            <button type="button" class="btn btn-glass btn-sm flip-trigger">← Torna</button>
-            <button type="button" class="btn btn-primary btn-sm load-timer-btn">▶️ Vai al Timer</button>
-          </div>
+        <h3 class="item-title">${escapeHtml(w.title)}</h3>
+        <div class="item-meta-row">
+          <span class="item-meta-pill">⏱️ ${escapeHtml(w.duration)}</span>
+          <span class="item-meta-pill">⚡ ${escapeHtml(w.intensity)}</span>
+          <span class="item-meta-pill">🔥 ${escapeHtml(w.kcal)}</span>
         </div>
+        <p class="item-summary">${escapeHtml(w.summary)}</p>
+        <div class="item-details-box hidden">
+          <ul>
+            ${(w.exercises || []).map((ex) => `<li>${escapeHtml(ex)}</li>`).join("")}
+          </ul>
+        </div>
+      </div>
+      <div class="item-card-actions">
+        <button type="button" class="btn btn-soft btn-sm toggle-details-btn">📋 Esercizi (${(w.exercises || []).length})</button>
+        <button type="button" class="btn btn-primary btn-sm load-timer-btn">⏱️ Carica Timer</button>
       </div>
     `;
 
-    const flipCard = wrap.querySelector(".flip-card");
-    wrap.querySelectorAll(".flip-trigger").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        flipCard.classList.toggle("flipped");
-      });
+    const detailsBox = card.querySelector(".item-details-box");
+    const toggleBtn = card.querySelector(".toggle-details-btn");
+    toggleBtn.addEventListener("click", () => {
+      const isHidden = detailsBox.classList.toggle("hidden");
+      toggleBtn.textContent = isHidden
+        ? `📋 Esercizi (${(w.exercises || []).length})`
+        : "▲ Chiudi esercizi";
     });
 
-    wrap.querySelectorAll(".load-timer-btn").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        loadTimerPreset(w.timerPreset);
-        document.querySelector(".timer-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
-      });
+    card.querySelector(".load-timer-btn").addEventListener("click", () => {
+      loadTimerPreset(w.timerPreset);
+      document.querySelector(".timer-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
 
-    grid.appendChild(wrap);
+    grid.appendChild(card);
   });
-
-  bindTiltCards();
 }
 
-// Timer HIIT interattivo con segnale Web Audio leggero
+// Timer HIIT
 const timerState = {
   label: "Circuito Fenice 40/20",
   workSec: 40,
   restSec: 20,
   rounds: 4,
   currentRound: 1,
-  phase: "work", // 'work' | 'rest' | 'done'
+  phase: "work",
   remaining: 40,
   running: false,
   intervalId: null
@@ -656,7 +886,7 @@ function updateTimerUI() {
       : !timerState.running
         ? "PRONTI"
         : timerState.phase === "work"
-          ? "SPINGI 🔥"
+          ? "LAVORO 🔥"
           : "RECUPERO 💨";
   document.getElementById("timer-phase").textContent = phaseLabel;
 
@@ -668,7 +898,7 @@ function updateTimerUI() {
   const circumference = 326.72;
   const fg = document.getElementById("timer-ring-fg");
   fg.style.strokeDashoffset = String(circumference * (1 - ratio));
-  fg.style.stroke = timerState.phase === "rest" ? "#10b981" : "#ff6b35";
+  fg.style.stroke = timerState.phase === "rest" ? "#10b981" : "var(--accent)";
 
   document.getElementById("timer-start-btn").textContent = timerState.running ? "⏸️ Pausa" : "▶️ Avvia";
 }
@@ -697,7 +927,7 @@ function stopTimer() {
 function initTimerControls() {
   updateTimerUI();
 
-  document.getElementById("timer-start-btn").addEventListener("click", () => {
+  document.getElementById("timer-start-btn")?.addEventListener("click", () => {
     if (timerState.running) {
       stopTimer();
       updateTimerUI();
@@ -739,7 +969,7 @@ function initTimerControls() {
     }, 1000);
   });
 
-  document.getElementById("timer-reset-btn").addEventListener("click", () => {
+  document.getElementById("timer-reset-btn")?.addEventListener("click", () => {
     stopTimer();
     timerState.currentRound = 1;
     timerState.phase = "work";
@@ -747,12 +977,13 @@ function initTimerControls() {
     updateTimerUI();
   });
 
-  document.getElementById("timer-done-btn").addEventListener("click", async () => {
+  document.getElementById("timer-done-btn")?.addEventListener("click", async () => {
     const me = getOrCreateTodayCheckin(activeUser);
     me.movement_done = true;
     persistLocal();
     renderCheckinPanel();
-    renderHeroPulse();
+    renderTodayPartnerCard();
+    renderAdminSection();
     scene3dController.pulse();
     await upsertCheckinCloud(me);
     showToast(`✅ Allenamento segnato nel Check-in di ${store.profiles[activeUser].display_name}!`);
@@ -760,7 +991,7 @@ function initTimerControls() {
 }
 
 // ============================================================================
-// PILASTRO 3: MENU, RICETTE 3D FLIP-CARD & SPESA CONDIVISA
+// TAB 3 (CUCINA): SPESA LIVE + MENU DEL GIORNO + RICETTE ESPANDIBILI
 // ============================================================================
 function renderDailyMenu() {
   const dayObj = DAYS.find((d) => d.key === selectedDayKey) || DAYS[0];
@@ -768,71 +999,64 @@ function renderDailyMenu() {
   const override = store.sharedConfig?.customMenus?.[selectedDayKey] || {};
   const m = { ...base, ...override };
 
-  document.getElementById("menu-day-badge").textContent = `Menu di ${dayObj.label}`;
-  document.getElementById("menu-chef-note").textContent = `👨‍🍳 Nota Chef Simone: ${m.chefNote}`;
+  document.getElementById("menu-day-badge").textContent = dayObj.label;
+  document.getElementById("menu-chef-note").textContent = `👨‍🍳 ${m.chefNote}`;
 
   const grid = document.getElementById("daily-meal-grid");
   grid.innerHTML = `
-    <div class="meal-slot tilt-card"><h5>🌅 Colazione</h5><p>${m.breakfast}</p></div>
-    <div class="meal-slot tilt-card"><h5>🥗 Pranzo (Meal Prep)</h5><p>${m.lunch}</p></div>
-    <div class="meal-slot tilt-card"><h5>⚡ Spuntino</h5><p>${m.snack}</p></div>
-    <div class="meal-slot tilt-card"><h5>🍽️ Cena Sacra (20:30)</h5><p>${m.dinner}</p></div>
+    <div class="meal-slot"><h5>🌅 Colazione</h5><p>${escapeHtml(m.breakfast)}</p></div>
+    <div class="meal-slot"><h5>🥗 Pranzo</h5><p>${escapeHtml(m.lunch)}</p></div>
+    <div class="meal-slot"><h5>⚡ Spuntino</h5><p>${escapeHtml(m.snack)}</p></div>
+    <div class="meal-slot"><h5>🍽️ Cena (20:30)</h5><p>${escapeHtml(m.dinner)}</p></div>
   `;
-  bindTiltCards();
 }
 
 function renderRecipes() {
   const grid = document.getElementById("recipes-grid");
+  if (!grid) return;
   grid.innerHTML = "";
-  RECIPES.forEach((r) => {
-    const wrap = document.createElement("div");
-    wrap.className = "flip-wrapper";
-    wrap.innerHTML = `
-      <div class="flip-card">
-        <div class="flip-face front tilt-card ${r.isCheat ? "cheat-card" : ""}">
-          <div>
-            <span class="card-emoji">${r.emoji}</span>
-            <span class="card-tag ${r.isCheat ? "gold" : "teal"}">${r.tag}</span>
-            <h3 class="card-title">${r.title}</h3>
-            <p style="font-size:0.8rem;color:var(--gold);font-weight:700;margin:0 0 10px;">${r.calories}</p>
-            <div class="portion-box"><strong>🥊 Simone:</strong> ${r.portions.simone}</div>
-            <div class="portion-box"><strong>🩺 Angela:</strong> ${r.portions.angela}</div>
-          </div>
-          <div class="card-footer-actions">
-            <span style="font-size:0.75rem;color:var(--text-muted);">1 piatto · 2 dosi</span>
-            <button type="button" class="btn btn-glass btn-sm flip-trigger">🔄 Preparazione</button>
-          </div>
-        </div>
 
-        <div class="flip-face back ${r.isCheat ? "cheat-card" : ""}">
-          <div>
-            <span class="card-tag ${r.isCheat ? "gold" : "teal"}">STEP RAPIDI</span>
-            <h4 style="margin:0 0 8px;font-family:var(--font-display);">${r.emoji} ${r.title}</h4>
-            <ol class="card-list">
-              ${r.steps.map((s) => `<li>${s}</li>`).join("")}
-            </ol>
-          </div>
-          <div class="card-footer-actions">
-            <button type="button" class="btn btn-glass btn-sm flip-trigger">← Vedi Dosi</button>
-          </div>
+  RECIPES.forEach((r) => {
+    const card = document.createElement("article");
+    card.className = `item-card ${r.isCheat ? "cheat-card" : ""}`;
+    card.innerHTML = `
+      <div>
+        <div class="item-card-top">
+          <span class="eyebrow-tag ${r.isCheat ? "gold" : "teal"}">${escapeHtml(r.tag)}</span>
+          <span class="item-emoji">${r.emoji}</span>
         </div>
+        <h3 class="item-title">${escapeHtml(r.title)}</h3>
+        <div class="item-meta-row">
+          <span class="item-meta-pill">🔥 ${escapeHtml(r.calories)}</span>
+        </div>
+        <div class="portion-box"><strong>🥊 Simone:</strong> ${escapeHtml(r.portions.simone)}</div>
+        <div class="portion-box"><strong>🩺 Angela:</strong> ${escapeHtml(r.portions.angela)}</div>
+        <div class="item-details-box hidden">
+          <ol>
+            ${(r.steps || []).map((s) => `<li>${escapeHtml(s)}</li>`).join("")}
+          </ol>
+        </div>
+      </div>
+      <div class="item-card-actions">
+        <span class="card-sub">1 piatto · 2 dosi</span>
+        <button type="button" class="btn btn-soft btn-sm toggle-steps-btn">👨‍🍳 Preparazione</button>
       </div>
     `;
 
-    const card = wrap.querySelector(".flip-card");
-    wrap.querySelectorAll(".flip-trigger").forEach((b) => {
-      b.addEventListener("click", (e) => {
-        e.stopPropagation();
-        card.classList.toggle("flipped");
-      });
+    const detailsBox = card.querySelector(".item-details-box");
+    const toggleBtn = card.querySelector(".toggle-steps-btn");
+    toggleBtn.addEventListener("click", () => {
+      const isHidden = detailsBox.classList.toggle("hidden");
+      toggleBtn.textContent = isHidden ? "👨‍🍳 Preparazione" : "▲ Nascondi step";
     });
-    grid.appendChild(wrap);
+
+    grid.appendChild(card);
   });
-  bindTiltCards();
 }
 
 function renderGrocery() {
   const cols = document.getElementById("grocery-columns");
+  if (!cols) return;
   cols.innerHTML = "";
   const categories = ["Ortofrutta", "Proteine", "Frigo", "Dispensa"];
 
@@ -842,14 +1066,15 @@ function renderGrocery() {
 
   categories.forEach((cat) => {
     const items = store.grocery.filter((g) => g.category === cat);
+    const remaining = items.filter((i) => !i.checked).length;
     const box = document.createElement("div");
     box.className = "grocery-cat";
-    box.innerHTML = `<h4>${cat} (${items.filter((i) => !i.checked).length} da prendere)</h4>`;
+    box.innerHTML = `<h4>${cat} · ${remaining} da prendere</h4>`;
 
     if (!items.length) {
       const empty = document.createElement("div");
-      empty.style.cssText = "font-size:0.82rem;color:var(--text-muted);padding:6px 0;";
-      empty.textContent = "Nessun articolo in questa categoria.";
+      empty.className = "card-sub";
+      empty.textContent = "Nessun prodotto qui.";
       box.appendChild(empty);
     }
 
@@ -859,12 +1084,12 @@ function renderGrocery() {
       const whoBadge = item.added_by === "simone" ? "🥊" : item.added_by === "angela" ? "🩺" : "🔥";
       row.innerHTML = `
         <div class="g-left">
-          <span class="check-box-ui" style="width:20px;height:20px;font-size:0.75rem;">${item.checked ? "✓" : ""}</span>
-          <span class="g-name">${item.name}${item.qty ? ` <small style="color:var(--text-muted);">(${item.qty})</small>` : ""}</span>
+          <span class="check-box-ui" style="width:22px;height:22px;font-size:0.78rem;">${item.checked ? "✓" : ""}</span>
+          <span class="g-name">${escapeHtml(item.name)}${item.qty ? ` <small style="color:var(--text-muted);">(${escapeHtml(item.qty)})</small>` : ""}</span>
         </div>
         <div style="display:flex;align-items:center;gap:4px;">
-          <span style="font-size:0.78rem;" title="Aggiunto da ${item.added_by}">${whoBadge}</span>
-          <button type="button" class="g-del" title="Rimuovi">✕</button>
+          <span style="font-size:0.82rem;" title="Aggiunto da ${escapeHtml(item.added_by)}">${whoBadge}</span>
+          <button type="button" class="g-del" title="Rimuovi" aria-label="Rimuovi">✕</button>
         </div>
       `;
 
@@ -891,7 +1116,7 @@ function renderGrocery() {
 }
 
 function initGroceryEvents() {
-  document.getElementById("grocery-add-form").addEventListener("submit", async (e) => {
+  document.getElementById("grocery-add-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const nameInput = document.getElementById("grocery-name-input");
     const qtyInput = document.getElementById("grocery-qty-input");
@@ -913,41 +1138,43 @@ function initGroceryEvents() {
     nameInput.value = "";
     qtyInput.value = "";
     await upsertGroceryItemCloud(newItem);
-    showToast(`🛒 Aggiunto "${name}" alla lista condivisa!`);
+    showToast(`🛒 Aggiunto "${name}" alla spesa!`);
   });
 
-  document.getElementById("grocery-reset-btn").addEventListener("click", async () => {
+  document.getElementById("grocery-reset-btn")?.addEventListener("click", async () => {
     store.grocery.forEach((g) => (g.checked = false));
     persistLocal();
     renderGrocery();
     await upsertManyGroceryCloud(store.grocery);
-    showToast("🛒 Lista della spesa pronta per la nuova settimana!");
+    showToast("🛒 Spunte azzerate per la nuova spesa!");
   });
 }
 
 // ============================================================================
-// SEZIONE 4: PROFILO PERSONALE STILE BOT TELEGRAM + SCHEDA DIRETTA
+// TAB 4 (MIO SPAZIO): SCHEDA PERSONALE PRIVATA + BOT + STILE + IDEE + ADMIN
 // ============================================================================
 const BOT_STEPS = [
   {
     key: "mood_mode",
-    ask: (p) => `Ciao ${p.display_name} ${p.avatar_emoji}! Come ti senti oggi per la nostra rinascita?`,
+    ask: (p) => `Ciao ${p.display_name} ${p.avatar_emoji}! Come ti senti oggi?`,
     quick: [
-      { label: "🔥 Modalità Fenice (Caric@!)", value: "phoenix" },
-      { label: "🫂 Sopravvivenza (Turno pesante)", value: "survival" }
+      { label: "🔥 Modalità Fenice", value: "phoenix" },
+      { label: "🫂 Modalità Soft", value: "survival" }
     ],
     apply: (p, val) => {
-      p.mood_mode = val.toLowerCase().includes("soprav") || val === "survival" ? "survival" : "phoenix";
+      p.mood_mode = val.toLowerCase().includes("soft") || val.toLowerCase().includes("soprav") || val === "survival"
+        ? "survival"
+        : "phoenix";
     }
   },
   {
     key: "energy_level",
-    ask: () => "Livello di energia reale oggi da 1 a 10?",
+    ask: () => "Livello di energia oggi da 1 a 10?",
     quick: [
       { label: "⚡ 9/10 Top", value: "9" },
       { label: "😊 7/10 Buona", value: "7" },
       { label: "🔋 5/10 Media", value: "5" },
-      { label: "🪫 3/10 Distrutt@", value: "3" }
+      { label: "🪫 3/10 Stanc@", value: "3" }
     ],
     apply: (p, val) => {
       const n = parseInt(String(val).replace(/\D/g, ""), 10);
@@ -956,59 +1183,35 @@ const BOT_STEPS = [
   },
   {
     key: "goal_text",
-    ask: () => "Qual è il tuo obiettivo principale per le prossime 8 settimane? (Zero fuffa, scrivi quello che vuoi davvero!)",
+    ask: () => "Qual è il tuo obiettivo principale in questo periodo?",
     quick: [
-      { label: "✨ Più tono & leggerezza", value: "Ritrovare tono, leggerezza ed energia costante incastrando lavoro e riposo." },
-      { label: "💪 Definizione & forza", value: "Scendere di massa grassa mantenendo muscolo e forza costante." },
-      { label: "🌿 Benessere & zero stress", value: "Rimettermi in moto con costanza, dormire bene e mangiare pulito insieme." }
+      { label: "✨ Più tono & leggerezza", value: "Ritrovare tono, leggerezza ed energia costante." },
+      { label: "💪 Definizione & forza", value: "Scendere di massa grassa mantenendo forza." },
+      { label: "🌿 Benessere & costanza", value: "Allenarmi con costanza, dormire bene e mangiare pulito." }
     ],
     apply: (p, val) => {
       p.goal_text = val;
     }
   },
   {
-    key: "favorite_sports",
-    ask: () => "Quali allenamenti ti piacerebbe fare questa settimana? (Scrivi o scegli un mix rapido)",
-    quick: [
-      { label: "⛰️ Collina + Circuito Coppia + Pilates", value: "Camminata Collina, Circuito Coppia Home, Pilates & Mobilità" },
-      { label: "🥊 Boxe + Palestra + Corsa", value: "Boxe, Palestra, Corsa, Camminata Collina" },
-      { label: "🫂 Dolce: Camminate + Stretching", value: "Camminata Collina, Stretching Post-Turno" }
-    ],
-    apply: (p, val) => {
-      p.favorite_sports = val.split(",").map((s) => s.trim()).filter(Boolean);
-    }
-  },
-  {
     key: "diet_likes",
-    ask: () => "Lato cucina 👨‍🍳: quali cibi sani ami di più (così Chef Simone li mette nel menu)?",
+    ask: () => "Quali cibi sani ti va di mangiare più spesso questa settimana?",
     quick: [
-      { label: "🐟 Pesce, verdure, avocado & riso", value: "Pesce fresco, verdure di stagione, avocado, riso venere, yogurt greco" },
-      { label: "🍗 Pollo, uova, pasta integrale", value: "Petto di pollo, uova, pasta integrale, patate al forno, frutta fresca" },
-      { label: "🥗 Bowl fresche, legumi & formaggi light", value: "Bowl mediterranee, ceci, feta leggera, ricotta, frutta secca" }
+      { label: "🐟 Pesce, verdure & avocado", value: "Pesce fresco, verdure di stagione, avocado, riso venere" },
+      { label: "🍗 Pollo, uova & patate", value: "Pollo, uova, pasta integrale, patate al forno" },
+      { label: "🥗 Bowl fresche & legumi", value: "Bowl mediterranee, ceci, ricotta, frutta secca" }
     ],
     apply: (p, val) => {
       p.diet_likes = val;
     }
   },
   {
-    key: "favorite_cheat_meal",
-    ask: () => "Domanda sacra 👑: qual è il tuo sgarro del cuore del sabato sera?",
-    quick: [
-      { label: "🫓 Tigelle fatte in casa!", value: "Tigelle artigianali fatte in casa insieme" },
-      { label: "🍝 La Gambero Pork!", value: "La Gambero Pork di Simone" },
-      { label: "🍕 Pizza / Sushi di coppia", value: "Pizza o Sushi del sabato sera insieme" }
-    ],
-    apply: (p, val) => {
-      p.favorite_cheat_meal = val;
-    }
-  },
-  {
     key: "status_note",
-    ask: (p) => `Ultimo step! Lascia un messaggio live per ${p.user_id === "angela" ? "Simone 🥊" : "Angela 🩺"} (apparirà subito nella Home 3D):`,
+    ask: (p) => `Ultimo step! Lascia un messaggino per ${p.user_id === "angela" ? "Simone 🥊" : "Angela 🩺"}:`,
     quick: [
-      { label: "🔥 Caric@! Stasera spacchiamo!", value: "Carico/a! Risorgiamo dalle ceneri insieme 🔥" },
-      { label: "🫂 Oggi turno tosto, coccole e cena calda", value: "Oggi giornata intensa, stasera modalità coccole e cena calda 🫂" },
-      { label: "⛰️ Prenoto camminata in collina nel weekend!", value: "Questo weekend si va in collina o montagna insieme! ⛰️" }
+      { label: "🔥 Oggi spacchiamo insieme!", value: "Oggi spacchiamo insieme! 🔥" },
+      { label: "🫂 Giornata tosta, coccole stasera", value: "Giornata intensa, stasera coccole e cena tranquilla 🫂" },
+      { label: "⛰️ Weekend in collina insieme!", value: "Questo weekend andiamo in collina insieme! ⛰️" }
     ],
     apply: (p, val) => {
       p.status_note = val;
@@ -1020,6 +1223,7 @@ let botStepIndex = 0;
 
 function appendBotBubble(text, who = "bot") {
   const box = document.getElementById("bot-messages");
+  if (!box) return;
   const div = document.createElement("div");
   div.className = `chat-bubble ${who}`;
   div.textContent = text;
@@ -1028,20 +1232,21 @@ function appendBotBubble(text, who = "bot") {
 }
 
 function renderBotStep() {
-  const profile = store.profiles[botTargetUser];
+  const profile = store.profiles[profileTargetUser];
   const quickBox = document.getElementById("bot-quick-replies");
+  if (!quickBox) return;
   quickBox.innerHTML = "";
 
   if (botStepIndex >= BOT_STEPS.length) {
     appendBotBubble(
-      `Perfetto ${profile.display_name}! 🎉 Ho salvato tutte le tue info e le ho sincronizzate con la vetrina di coppia (e pronte per il Vault Virgo). Puoi rifinire ogni dettaglio anche nella scheda qui a destra!`,
+      `Fatto ${profile.display_name}! 🎉 Ho salvato e sincronizzato il tuo profilo.`,
       "bot"
     );
     const restartChip = document.createElement("button");
     restartChip.type = "button";
     restartChip.className = "quick-chip";
     restartChip.textContent = "🔄 Aggiorna di nuovo";
-    restartChip.addEventListener("click", () => startBotSession(botTargetUser));
+    restartChip.addEventListener("click", () => startBotSession(profileTargetUser));
     quickBox.appendChild(restartChip);
     return;
   }
@@ -1065,11 +1270,11 @@ async function handleBotAnswer(rawValue, displayLabel) {
 
   appendBotBubble(displayLabel || val, "user");
 
-  const profile = store.profiles[botTargetUser];
+  const profile = store.profiles[profileTargetUser];
   BOT_STEPS[botStepIndex].apply(profile, val);
   persistLocal();
   populateDirectProfileForm();
-  renderHeroPulse();
+  renderTodayPartnerCard();
   renderRoutineDay();
   syncModeButtonsUI();
 
@@ -1080,33 +1285,52 @@ async function handleBotAnswer(rawValue, displayLabel) {
     const synced = await upsertProfileCloud(profile);
     showToast(
       synced
-        ? `🤖 Profilo di ${profile.display_name} salvato e sincronizzato su Supabase!`
+        ? `🤖 Profilo di ${profile.display_name} sincronizzato!`
         : `🤖 Profilo di ${profile.display_name} salvato in locale!`
     );
   }
-  setTimeout(renderBotStep, 220);
+  setTimeout(renderBotStep, 180);
 }
 
 function startBotSession(uid) {
-  botTargetUser = uid;
+  // Sicurezza privacy: se non sei in modalità Admin, puoi sempre vedere/editare solo il tuo profilo
+  profileTargetUser = isAdminActive() ? uid : activeUser;
   botStepIndex = 0;
 
-  document.querySelectorAll(".bot-target-btn").forEach((b) => {
-    b.classList.toggle("active", b.dataset.target === uid);
-  });
-
-  const p = store.profiles[uid];
-  document.getElementById("bot-subtitle").textContent = `Online · Stai compilando per ${p.display_name}`;
-  document.getElementById("profile-form-title").textContent = `${p.avatar_emoji} Scheda Live di ${p.display_name}`;
+  const p = store.profiles[profileTargetUser];
+  const sub = document.getElementById("bot-subtitle");
+  if (sub) sub.textContent = `Profilo: ${p.display_name}`;
 
   const msgBox = document.getElementById("bot-messages");
-  msgBox.innerHTML = "";
+  if (msgBox) msgBox.innerHTML = "";
   populateDirectProfileForm();
   renderBotStep();
 }
 
 function populateDirectProfileForm() {
-  const p = store.profiles[botTargetUser];
+  // Privacy enforcement: fuori da Admin mostra sempre solo activeUser
+  if (!isAdminActive()) {
+    profileTargetUser = activeUser;
+  }
+  const p = store.profiles[profileTargetUser];
+  const partnerName = store.profiles[getPartnerId(profileTargetUser)].display_name;
+
+  document.getElementById("personal-space-title").textContent =
+    `${store.profiles[activeUser].avatar_emoji} Spazio di ${store.profiles[activeUser].display_name}`;
+
+  document.getElementById("profile-form-title").textContent =
+    profileTargetUser === activeUser
+      ? `${p.avatar_emoji} La Mia Scheda (${p.display_name})`
+      : `👑 Admin · Scheda di ${p.display_name}`;
+
+  document.getElementById("profile-privacy-note").textContent =
+    profileTargetUser === activeUser
+      ? "I tuoi dati personali restano nel tuo spazio privato."
+      : `Stai modificando la scheda di ${p.display_name} in Modalità Admin.`;
+
+  document.getElementById("pf-note-label").textContent =
+    `Messaggino per ${partnerName} (appare in Home sul suo telefono)`;
+
   document.getElementById("pf-goal").value = p.goal_text || "";
   document.getElementById("pf-weight").value = p.current_weight ?? "";
   document.getElementById("pf-target").value = p.target_weight ?? "";
@@ -1137,13 +1361,9 @@ function populateDirectProfileForm() {
 }
 
 function initBotAndProfileEvents() {
-  document.querySelectorAll(".bot-target-btn").forEach((btn) => {
-    btn.addEventListener("click", () => startBotSession(btn.dataset.target));
-  });
+  document.getElementById("bot-restart-btn")?.addEventListener("click", () => startBotSession(profileTargetUser));
 
-  document.getElementById("bot-restart-btn").addEventListener("click", () => startBotSession(botTargetUser));
-
-  document.getElementById("bot-chat-form").addEventListener("submit", (e) => {
+  document.getElementById("bot-chat-form")?.addEventListener("submit", (e) => {
     e.preventDefault();
     const input = document.getElementById("bot-chat-input");
     const text = input.value.trim();
@@ -1152,13 +1372,13 @@ function initBotAndProfileEvents() {
     handleBotAnswer(text, text);
   });
 
-  document.getElementById("pf-energy").addEventListener("input", (e) => {
+  document.getElementById("pf-energy")?.addEventListener("input", (e) => {
     document.getElementById("pf-energy-val").textContent = e.target.value;
   });
 
-  document.getElementById("profile-direct-form").addEventListener("submit", async (e) => {
+  document.getElementById("profile-direct-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const p = store.profiles[botTargetUser];
+    const p = store.profiles[profileTargetUser];
     p.goal_text = document.getElementById("pf-goal").value.trim();
     const cw = document.getElementById("pf-weight").value;
     const tw = document.getElementById("pf-target").value;
@@ -1172,15 +1392,16 @@ function initBotAndProfileEvents() {
     p.status_note = document.getElementById("pf-note").value.trim();
 
     persistLocal();
-    renderHeroPulse();
+    renderTodayPartnerCard();
+    renderAdminSection();
     scene3dController.pulse();
     const synced = await upsertProfileCloud(p);
-    showToast(synced ? `💾 Scheda di ${p.display_name} sincronizzata su Supabase!` : `💾 Scheda di ${p.display_name} salvata in locale!`);
+    showToast(synced ? `💾 Scheda di ${p.display_name} salvata e sincronizzata!` : `💾 Scheda salvata in locale!`);
   });
 }
 
 // ============================================================================
-// SEZIONE 5: BACHECA IDEE & MODIFICHE PER VIRGO AI (REAL-TIME)
+// BACHECA IDEE
 // ============================================================================
 function renderIdeas() {
   const list = document.getElementById("ideas-list");
@@ -1190,10 +1411,10 @@ function renderIdeas() {
   const ideas = store.ideas || [];
   const openCount = ideas.filter((i) => i.status !== "done").length;
   const badge = document.getElementById("ideas-open-badge");
-  if (badge) badge.textContent = `${openCount} apert${openCount === 1 ? "a" : "e"}`;
+  if (badge) badge.textContent = String(openCount);
 
   if (!ideas.length) {
-    list.innerHTML = `<div style="font-size:0.86rem;color:var(--text-muted);padding:10px 4px;">Nessuna idea ancora. Scrivi qui sopra cosa vuoi aggiungere o cambiare!</div>`;
+    list.innerHTML = `<div class="card-sub">Nessuna idea ancora.</div>`;
     return;
   }
 
@@ -1205,17 +1426,16 @@ function renderIdeas() {
     row.style.alignItems = "flex-start";
     row.innerHTML = `
       <div class="check-left" style="align-items:flex-start;flex:1;">
-        <span class="check-box-ui" style="margin-top:2px;flex-shrink:0;" title="Segna fatta / riapri">${isDone ? "✓" : "💡"}</span>
+        <span class="check-box-ui" style="margin-top:2px;">${isDone ? "✓" : "💡"}</span>
         <div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px;">
-            <span class="card-tag ${isDone ? "teal" : ""}" style="margin:0;">${idea.category}</span>
-            <span style="font-size:0.74rem;color:var(--text-muted);">${who} · ${idea.created_at || ""}</span>
-            <span style="font-size:0.72rem;font-weight:800;color:${isDone ? "var(--teal)" : "var(--gold)"};">${isDone ? "✅ Implementata" : "🆕 Da fare"}</span>
+            <span class="eyebrow-tag ${isDone ? "teal" : ""}">${escapeHtml(idea.category)}</span>
+            <span style="font-size:0.78rem;color:var(--text-muted);">${who} · ${escapeHtml(idea.created_at || "")}</span>
           </div>
-          <div style="font-size:0.9rem;font-weight:600;${isDone ? "text-decoration:line-through;opacity:0.7;" : ""}">${idea.text}</div>
+          <div style="font-size:0.92rem;font-weight:500;${isDone ? "text-decoration:line-through;opacity:0.65;" : ""}">${escapeHtml(idea.text)}</div>
         </div>
       </div>
-      <button type="button" class="g-del" title="Elimina idea">✕</button>
+      <button type="button" class="g-del" title="Elimina">✕</button>
     `;
 
     row.querySelector(".check-left").addEventListener("click", async () => {
@@ -1238,9 +1458,7 @@ function renderIdeas() {
 }
 
 function initIdeasEvents() {
-  const form = document.getElementById("idea-add-form");
-  if (!form) return;
-  form.addEventListener("submit", async (e) => {
+  document.getElementById("idea-add-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const cat = document.getElementById("idea-cat-input").value;
     const input = document.getElementById("idea-text-input");
@@ -1259,28 +1477,26 @@ function initIdeasEvents() {
     persistLocal();
     renderIdeas();
     input.value = "";
-    scene3dController.pulse();
-
     const synced = await syncSharedStateToCloud();
-    showToast(synced ? "💡 Idea salvata in tempo reale su Supabase (pronta per Virgo)!" : "💡 Idea salvata in locale!");
+    showToast(synced ? "💡 Idea salvata su Supabase!" : "💡 Idea salvata in locale!");
   });
 }
 
-function initPersonalizationAndManagerEvents() {
-  // Scelta Tema Colore Personale (solo per activeUser!)
+// ============================================================================
+// STILE PERSONALE, ALLENAMENTI CUSTOM & ADMIN CONTROLS
+// ============================================================================
+function initPersonalizationAndAdminEvents() {
   document.querySelectorAll(".accent-swatch").forEach((sw) => {
     sw.addEventListener("click", async () => {
       const accent = sw.dataset.accent;
       store.userPrefs[activeUser] = { ...(store.userPrefs[activeUser] || {}), accent };
       persistLocal();
       applyUserPersonalization();
-      scene3dController.pulse();
       await syncSharedStateToCloud();
-      showToast(`🎨 Stile personale di ${store.profiles[activeUser].display_name} salvato!`);
+      showToast(`🎨 Colore aggiornato per ${store.profiles[activeUser].display_name}!`);
     });
   });
 
-  // Motto personale nella Home
   document.getElementById("personal-mantra-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const val = document.getElementById("personal-mantra-input").value.trim();
@@ -1288,10 +1504,9 @@ function initPersonalizationAndManagerEvents() {
     persistLocal();
     applyUserPersonalization();
     await syncSharedStateToCloud();
-    showToast(`✨ Motto personale di ${store.profiles[activeUser].display_name} salvato!`);
+    showToast("✨ Motto salvato!");
   });
 
-  // Aggiunta Allenamento Personalizzato (personale o condiviso se Simone Gestore)
   document.getElementById("custom-workout-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const title = document.getElementById("cw-title").value.trim();
@@ -1300,17 +1515,17 @@ function initPersonalizationAndManagerEvents() {
     const scope = document.getElementById("cw-owner").value;
     if (!title || !exRaw) return;
 
-    const owner = scope === "coppia" && isManager() ? "coppia" : activeUser;
+    const owner = scope === "coppia" ? "coppia" : activeUser;
     const newWorkout = {
       id: `cw-${Date.now()}`,
       owner,
-      tag: owner === "coppia" ? "👑 GESTORE · INSIEME" : `${store.profiles[activeUser].display_name.toUpperCase()} · PERSONALE`,
+      tag: owner === "coppia" ? "🔥 INSIEME · CUSTOM" : `${store.profiles[activeUser].display_name.toUpperCase()} · PERSONALE`,
       title,
       duration,
       intensity: "Su misura",
       kcal: "Custom",
       emoji: owner === "coppia" ? "🔥" : store.profiles[activeUser].avatar_emoji,
-      summary: owner === "coppia" ? "Allenamento condiviso aggiunto da Simone Gestore." : `Allenamento personalizzato nella versione di ${store.profiles[activeUser].display_name}.`,
+      summary: owner === "coppia" ? "Allenamento condiviso aggiunto in app." : `Allenamento personale di ${store.profiles[activeUser].display_name}.`,
       exercises: exRaw.split(",").map((s) => s.trim()).filter(Boolean),
       timerPreset: { workSec: 40, restSec: 20, rounds: 4, label: title }
     };
@@ -1325,15 +1540,38 @@ function initPersonalizationAndManagerEvents() {
     renderWorkouts();
     document.getElementById("cw-title").value = "";
     document.getElementById("cw-exercises").value = "";
-    scene3dController.pulse();
     await syncSharedStateToCloud();
-    showToast(owner === "coppia" ? "👑 Allenamento condiviso pubblicato per entrambi!" : `✅ Allenamento aggiunto alla versione di ${store.profiles[activeUser].display_name}!`);
+    showToast(owner === "coppia" ? "🔥 Allenamento condiviso salvato!" : "✅ Allenamento personale salvato!");
   });
 
-  // Pannello Regia Gestore (Solo Simone -> aggiorna live per entrambi!)
+  // Toggle Modalità Admin (solo Simone)
+  document.getElementById("toggle-admin-btn")?.addEventListener("click", () => {
+    if (!isSimone()) return;
+    adminMode = !adminMode;
+    if (!adminMode) profileTargetUser = activeUser;
+    renderAdminSection();
+    populateDirectProfileForm();
+    showToast(adminMode ? "👑 Modalità Admin attivata" : "Modalità Admin chiusa");
+  });
+
+  document.getElementById("close-admin-btn")?.addEventListener("click", () => {
+    adminMode = false;
+    profileTargetUser = activeUser;
+    renderAdminSection();
+    populateDirectProfileForm();
+  });
+
+  document.getElementById("admin-switch-inspect-btn")?.addEventListener("click", () => {
+    if (!isAdminActive()) return;
+    profileTargetUser = profileTargetUser === "angela" ? "simone" : "angela";
+    renderAdminSection();
+    startBotSession(profileTargetUser);
+    showToast(`🔍 Scheda attiva: ${store.profiles[profileTargetUser].display_name}`);
+  });
+
   document.getElementById("manager-shared-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!isManager()) return;
+    if (!isAdminActive()) return;
     const challenge = document.getElementById("mgr-challenge-input").value.trim();
     const dinner = document.getElementById("mgr-dinner-input").value.trim();
     const chefNote = document.getElementById("mgr-chef-note-input").value.trim();
@@ -1349,11 +1587,10 @@ function initPersonalizationAndManagerEvents() {
     };
 
     persistLocal();
-    renderManagerPanel();
+    renderAdminSection();
     renderDailyMenu();
-    scene3dController.pulse();
     const synced = await syncSharedStateToCloud();
-    showToast(synced ? "👑 Aggiornamento Gestore pubblicato in tempo reale per entrambi!" : "👑 Salvato in locale!");
+    showToast(synced ? "👑 Aggiornamento pubblicato per entrambi!" : "👑 Salvato in locale!");
   });
 }
 
@@ -1366,18 +1603,18 @@ function updateSyncBadgeUI() {
   const label = document.getElementById("sync-status-label");
   const modalStatus = document.getElementById("sync-modal-status");
 
-  pill.classList.remove("live", "error");
+  pill?.classList.remove("live", "error");
   if (status === "connected") {
-    pill.classList.add("live");
-    label.textContent = "Supabase Live";
-    modalStatus.textContent = "✅ Connesso a Supabase Realtime! Ogni modifica si sincronizza tra i vostri telefoni.";
+    pill?.classList.add("live");
+    if (label) label.textContent = "Live";
+    if (modalStatus) modalStatus.textContent = "✅ Connesso a Supabase Realtime! Tutto si sincronizza tra i vostri telefoni.";
   } else if (status === "error") {
-    pill.classList.add("error");
-    label.textContent = "Errore Sync";
-    modalStatus.textContent = `⚠️ Errore connessione Supabase: ${error}`;
+    pill?.classList.add("error");
+    if (label) label.textContent = "Errore";
+    if (modalStatus) modalStatus.textContent = `⚠️ Errore connessione: ${error}`;
   } else {
-    label.textContent = "Locale";
-    modalStatus.textContent = "🟡 Modalità Locale attiva. Inserisci Project URL e Anon Key di Supabase per attivare la sincronizzazione live di coppia.";
+    if (label) label.textContent = "Locale";
+    if (modalStatus) modalStatus.textContent = "🟡 Modalità Locale. Inserisci URL e chiave Supabase per sincronizzare in tempo reale.";
   }
 }
 
@@ -1415,23 +1652,22 @@ async function pullCloudIntoStore(silent = false) {
     }
     persistLocal();
     renderAllViews();
-    if (!silent) showToast("☁️ Dati aggiornati da Supabase!");
+    if (!silent) showToast("☁️ Dati aggiornati!");
   } catch (err) {
     console.error("[PHOENIX] Errore pullCloudIntoStore:", err);
   }
 }
 
 async function connectSupabase() {
-  await initSupabaseSync(async (table, payload) => {
+  await initSupabaseSync(async (table) => {
     await pullCloudIntoStore(true);
     const labelMap = {
-      profiles: "👤 Profilo o turni aggiornati dal partner!",
-      checkins: "🔥 Nuovo Check-in live registrato!",
-      grocery: "🛒 Lista della spesa aggiornata in tempo reale!",
-      state: "💡 Bacheca Idee aggiornata in tempo reale!"
+      profiles: "💌 Nuovo aggiornamento dal partner!",
+      checkins: "✅ Check-in aggiornato!",
+      grocery: "🛒 Lista spesa aggiornata!",
+      state: "💡 Aggiornamento condiviso ricevuto!"
     };
-    showToast(labelMap[table] || "☁️ Aggiornamento live ricevuto!");
-    scene3dController.pulse();
+    showToast(labelMap[table] || "☁️ Sincronizzato!");
   });
   updateSyncBadgeUI();
   if (getSyncStatus().connected) {
@@ -1450,42 +1686,37 @@ function initSyncModal() {
     modal.classList.add("open");
   };
 
-  document.getElementById("sync-status-btn").addEventListener("click", openModal);
-  document.getElementById("sync-modal-close").addEventListener("click", () => modal.classList.remove("open"));
-  modal.addEventListener("click", (e) => {
+  document.getElementById("sync-status-btn")?.addEventListener("click", openModal);
+  document.getElementById("sync-modal-close")?.addEventListener("click", () => modal.classList.remove("open"));
+  modal?.addEventListener("click", (e) => {
     if (e.target === modal) modal.classList.remove("open");
   });
 
-  document.getElementById("supabase-config-form").addEventListener("submit", async (e) => {
+  document.getElementById("supabase-config-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const url = document.getElementById("sb-url-input").value.trim();
     const key = document.getElementById("sb-key-input").value.trim();
     const pin = document.getElementById("couple-pin-input").value.trim();
-    if (/^\d{4}$/.test(pin)) {
-      localStorage.setItem("phoenix_pin", pin);
-    }
+    if (/^\d{4}$/.test(pin)) localStorage.setItem("phoenix_pin", pin);
     saveRuntimeSupabaseConfig(url, key);
     await connectSupabase();
-    if (getSyncStatus().connected) {
-      showToast("✅ Supabase Realtime connesso!");
-    }
+    if (getSyncStatus().connected) showToast("✅ Supabase Realtime connesso!");
   });
 
-  document.getElementById("seed-cloud-btn").addEventListener("click", async () => {
+  document.getElementById("seed-cloud-btn")?.addEventListener("click", async () => {
     if (!getSyncStatus().connected) {
-      showToast("⚠️ Connetti prima Supabase inserendo URL e Anon Key.");
+      showToast("⚠️ Connetti prima Supabase.");
       return;
     }
     await upsertProfileCloud(store.profiles.simone);
     await upsertProfileCloud(store.profiles.angela);
     await upsertManyGroceryCloud(store.grocery);
-    const todayCheckin = getOrCreateTodayCheckin(activeUser);
-    await upsertCheckinCloud(todayCheckin);
+    await upsertCheckinCloud(getOrCreateTodayCheckin(activeUser));
     await syncSharedStateToCloud();
-    showToast("⬆️ Dati iniziali di Simone & Angela inviati su Supabase!");
+    showToast("⬆️ Dati inviati al cloud!");
   });
 
-  document.getElementById("export-virgo-btn").addEventListener("click", () => {
+  document.getElementById("export-virgo-btn")?.addEventListener("click", () => {
     const payload = {
       exported_at: new Date().toISOString(),
       profiles: Object.values(store.profiles),
@@ -1499,15 +1730,21 @@ function initSyncModal() {
     a.download = "vault_snapshot.json";
     a.click();
     URL.revokeObjectURL(url);
-    showToast("📥 Snapshot JSON scaricato per il Vault Virgo!");
+    showToast("📥 Snapshot JSON scaricato!");
   });
 }
 
 // ============================================================================
-// SCROLL REVEAL, TEMA & INIZIALIZZAZIONE GENERALE
+// RENDER GENERALE & BOOTSTRAP
 // ============================================================================
 function renderAllViews() {
-  renderHeroPulse();
+  const me = store.profiles[activeUser];
+  const pillEmoji = document.getElementById("active-user-pill-emoji");
+  const pillName = document.getElementById("active-user-pill-name");
+  if (pillEmoji) pillEmoji.textContent = me.avatar_emoji;
+  if (pillName) pillName.textContent = me.display_name;
+
+  renderTodayPartnerCard();
   renderDaysStrip();
   renderRoutineDay();
   renderCheckinPanel();
@@ -1517,29 +1754,9 @@ function renderAllViews() {
   renderGrocery();
   renderIdeas();
   applyUserPersonalization();
-  renderManagerPanel();
+  renderAdminSection();
   populateDirectProfileForm();
   syncModeButtonsUI();
-}
-
-function initScrollRevealAndNav() {
-  const observer = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("visible");
-          const id = entry.target.id;
-          if (id) {
-            document.querySelectorAll(".nav-links a, .mobile-dock a").forEach((link) => {
-              link.classList.toggle("active", link.getAttribute("href") === `#${id}`);
-            });
-          }
-        }
-      });
-    },
-    { threshold: 0.14 }
-  );
-  document.querySelectorAll(".reveal, #hero").forEach((sec) => observer.observe(sec));
 }
 
 async function bootstrap() {
@@ -1549,21 +1766,16 @@ async function bootstrap() {
     document.getElementById("theme-toggle-btn").textContent = "🌙";
   }
 
-  document.getElementById("theme-toggle-btn").addEventListener("click", () => {
+  document.getElementById("theme-toggle-btn")?.addEventListener("click", () => {
     const isLight = document.body.classList.toggle("light-mode");
     localStorage.setItem("phoenix_theme", isLight ? "light" : "dark");
     document.getElementById("theme-toggle-btn").textContent = isLight ? "🌙" : "☀️";
   });
 
-  // Switch utente & modalità
-  document.querySelectorAll(".user-switch-btn").forEach((btn) => {
-    btn.addEventListener("click", () => setActiveUser(btn.dataset.user));
-  });
   document.querySelectorAll(".mode-switch-btn").forEach((btn) => {
     btn.addEventListener("click", () => setMoodMode(btn.dataset.mode));
   });
 
-  // Filtro allenamenti
   document.querySelectorAll(".workout-filter-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       activeWorkoutFilter = btn.dataset.filter;
@@ -1572,28 +1784,25 @@ async function bootstrap() {
     });
   });
 
-  document.getElementById("pulse-3d-btn").addEventListener("click", () => {
-    scene3dController.pulse();
-    showToast("🔥 Fenice accesa! Risorgiamo dalle ceneri!");
-  });
-
+  initNavigation();
   initPinGate();
-  renderAllViews();
+  initSwitchUserModal();
+  initQuickNoteEvents();
   initCheckinEvents();
   initTimerControls();
   initGroceryEvents();
   initIdeasEvents();
-  initPersonalizationAndManagerEvents();
+  initPersonalizationAndAdminEvents();
   initBotAndProfileEvents();
-  startBotSession("angela");
   initSyncModal();
-  initScrollRevealAndNav();
 
-  // Motore 3D WebGL
+  renderAllViews();
+  startBotSession(activeUser);
+
+  // Sfondo 3D discreto (leggerissimo)
   scene3dController = await initPhoenix3D(document.getElementById("phoenix-3d-canvas"));
   syncModeButtonsUI();
 
-  // Connessione automatica a Supabase se già configurato
   await connectSupabase();
 }
 

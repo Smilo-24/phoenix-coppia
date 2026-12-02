@@ -4,8 +4,8 @@
   "description": "Hub 3D di rinascita di coppia: routine, allenamenti, alimentazione e sync con Virgo.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#090b12",
-  "theme_color": "#ff6b35",
+  "background_color": "#0e1117",
+  "theme_color": "#0e1117",
   "orientation": "portrait-primary",
   "icons": [
     {
