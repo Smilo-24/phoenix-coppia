@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,600;0,9..40,700;0,9..40,800;1,9..40,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2.1">
+  <link rel="stylesheet" href="style.css?v=2.2">
 </head>
 <body>
   <!-- Sfondo 3D discreto (non invasivo per la lettura) -->
@@ -308,21 +308,22 @@
       </section>
 
       <!-- ====================================================================
-           TAB 3: CUCINA & SPESA (SUB-TAB PULITE: SPESA / MENU & RICETTE)
+           TAB 3: CUCINA & SPESA (SPESA LIVE / FRIGO & CENA / MENU & DOSI)
            ==================================================================== -->
       <section id="view-cucina" class="tab-view" aria-label="Cucina e Spesa">
         <div class="view-header">
           <div>
             <h1 class="view-title">🛒 Cucina &amp; Spesa</h1>
-            <p class="view-subtitle">Spesa sincronizzata al supermercato, menu del giorno e ricette 1 piatto 2 dosi.</p>
+            <p class="view-subtitle">Spesa per corsie, svuota-frigo intelligente per la cena e grammature pronte.</p>
           </div>
           <div class="subtab-bar" role="tablist">
-            <button type="button" class="subtab-btn active" data-kitchen-tab="spesa">🛒 Spesa Live</button>
-            <button type="button" class="subtab-btn" data-kitchen-tab="menu">🍽️ Menu &amp; Ricette</button>
+            <button type="button" class="subtab-btn active" data-kitchen-tab="spesa">🛒 Spesa</button>
+            <button type="button" class="subtab-btn" data-kitchen-tab="frigo">🧊 Frigo &amp; Cena</button>
+            <button type="button" class="subtab-btn" data-kitchen-tab="menu">🍽️ Menu &amp; Dosi</button>
           </div>
         </div>
 
-        <!-- SUB-VISTA A: LISTA DELLA SPESA LIVE -->
+        <!-- SUB-VISTA A: LISTA DELLA SPESA LIVE (PER CORSIE DEL SUPERMERCATO) -->
         <div id="kitchen-panel-spesa" class="kitchen-panel active">
           <article class="card">
             <div class="card-head-row">
@@ -334,13 +335,15 @@
             </div>
 
             <form id="grocery-add-form" class="grocery-add-bar">
-              <input id="grocery-name-input" type="text" class="input-field" placeholder="Aggiungi prodotto (es. Salmone)..." required>
+              <input id="grocery-name-input" type="text" class="input-field" placeholder="Aggiungi prodotto (es. Fassona, Zucchine)..." required>
               <input id="grocery-qty-input" type="text" class="input-field" placeholder="Qtà (es. 2 pz)">
-              <select id="grocery-cat-input" class="input-field" aria-label="Categoria spesa">
-                <option value="Ortofrutta">🥬 Ortofrutta</option>
-                <option value="Proteine">🥩 Proteine</option>
-                <option value="Frigo">🧀 Frigo</option>
-                <option value="Dispensa">🌾 Dispensa</option>
+              <select id="grocery-cat-input" class="input-field" aria-label="Corsia supermercato">
+                <option value="Frutta">🍎 Frutta</option>
+                <option value="Verdura">🥦 Verdura</option>
+                <option value="Carne">🥩 Carne</option>
+                <option value="Pesce">🐟 Pesce</option>
+                <option value="Frigo & Uova">🧀 Frigo &amp; Uova</option>
+                <option value="Carboidrati & Dispensa">🍝 Carboidrati &amp; Dispensa</option>
               </select>
               <button type="submit" class="btn btn-primary">+ Aggiungi</button>
             </form>
@@ -349,8 +352,82 @@
           </article>
         </div>
 
-        <!-- SUB-VISTA B: MENU DEL GIORNO & RICETTE CASA -->
+        <!-- SUB-VISTA B: FRIGO, OFFERTE AL SUPER & SCELTA CENA BILANCIATA -->
+        <div id="kitchen-panel-frigo" class="kitchen-panel">
+          <!-- 1. Cosa abbiamo mangiato oggi -->
+          <article class="card">
+            <div class="card-head-row">
+              <div>
+                <h2 class="card-heading">🍽️ Com'è andata oggi? (Bilancia la Cena)</h2>
+                <p class="card-sub">Segna al volo il tuo pranzo: scegliamo la cena perfetta per entrambi.</p>
+              </div>
+              <span id="day-meal-partner-pill" class="eyebrow-tag teal">Partner: —</span>
+            </div>
+
+            <div id="day-meal-type-row" class="filter-bar" style="margin-bottom:10px;">
+              <button type="button" class="filter-pill day-meal-btn" data-meal-type="carbo">🍝 Pasta / Carbo</button>
+              <button type="button" class="filter-pill day-meal-btn" data-meal-type="protein">🥩 Proteine &amp; Verdure</button>
+              <button type="button" class="filter-pill day-meal-btn" data-meal-type="light">🥗 Leggero / Insalata</button>
+              <button type="button" class="filter-pill day-meal-btn" data-meal-type="heavy">🍕 Fuori / Pesante</button>
+            </div>
+
+            <form id="day-meal-note-form" class="inline-save-form">
+              <input id="day-meal-note-input" class="input-field" type="text" placeholder="Nota pranzo di oggi (es. pasta al pomodoro / insalatona)...">
+              <button type="submit" class="btn btn-soft">Salva</button>
+            </form>
+
+            <div id="dinner-balance-banner" class="sacred-banner" style="margin-top:12px;margin-bottom:0;">
+              <h3 id="dinner-balance-title">✨ Consiglio Cena di Stasera</h3>
+              <p id="dinner-balance-desc">Segna com'hai mangiato oggi qui sopra per bilanciare automaticamente le ricette!</p>
+            </div>
+          </article>
+
+          <!-- 2. Cosa c'è nel Frigo / In Offerta al Super -->
+          <article class="card">
+            <div class="card-head-row">
+              <div>
+                <h2 class="card-heading">🧊 Nel Frigo o in Offerta al Super</h2>
+                <p class="card-sub" id="fridge-counter">Tocca cosa avete già a casa o cosa vedi in offerta (sync live).</p>
+              </div>
+              <button id="fridge-clear-btn" type="button" class="btn btn-soft btn-sm">↺ Svuota</button>
+            </div>
+
+            <div id="fridge-zones-container" class="fridge-zones"></div>
+
+            <form id="fridge-custom-form" class="inline-save-form" style="margin-top:12px;">
+              <input id="fridge-custom-input" class="input-field" type="text" placeholder="Altro ingrediente in frigo o in offerta (es. Carciofi, Salmone aff.)...">
+              <button type="submit" class="btn btn-primary">+ Aggiungi</button>
+            </form>
+          </article>
+
+          <!-- 3. Ricette Suggerite al Volo + Cosa Manca da Comprare -->
+          <div class="section-mini-head">
+            <h2 class="card-heading">🍳 Idee Cena con quello che avete (+ Mancanti al Super)</h2>
+            <p class="card-sub">In cima vedi subito cosa puoi cucinare adesso o con 1–2 acquisti al supermercato.</p>
+          </div>
+          <div id="smart-recipes-grid" class="cards-grid"></div>
+        </div>
+
+        <!-- SUB-VISTA C: MENU DEL GIORNO, CALCOLATORE PORZIONI & RICETTE CASA -->
         <div id="kitchen-panel-menu" class="kitchen-panel">
+          <!-- Calcolatore Rapido Grammature 1 Piatto / 2 Dosi -->
+          <article class="card">
+            <div class="card-head-row">
+              <div>
+                <h2 class="card-heading">⚖️ Bilancia Rapida — 1 Piatto, 2 Dosi</h2>
+                <p class="card-sub">Scegli l'alimento per vedere subito i grammi a crudo da pesare per entrambi.</p>
+              </div>
+              <div class="mode-pills" role="group" aria-label="Tipo pasto porzioni">
+                <button type="button" class="portion-mode-btn active" data-portion-mode="normal">🔥 Normale</button>
+                <button type="button" class="portion-mode-btn" data-portion-mode="light">🥗 Light</button>
+              </div>
+            </div>
+
+            <div id="portion-chips" class="filter-bar" style="margin-bottom:14px;"></div>
+
+            <div id="portion-result-box" class="portion-calc-grid"></div>
+          </article>
+
           <article class="card">
             <div class="card-head-row">
               <div>
@@ -367,7 +444,7 @@
           </article>
 
           <div class="section-mini-head">
-            <h2 class="card-heading">👨‍🍳 Ricettario di Casa (1 Piatto, 2 Dosi)</h2>
+            <h2 class="card-heading">👨‍🍳 Ricettario Classico di Casa (inclusi Premi del Sabato)</h2>
             <p class="card-sub">Tocca "Preparazione" su qualsiasi ricetta per vedere gli step.</p>
           </div>
           <div id="recipes-grid" class="cards-grid"></div>
@@ -499,8 +576,66 @@
             </form>
           </article>
 
-          <!-- Colonna Destra: Stile Personale + Bot Guidato + Idee -->
+          <!-- Colonna Destra: Pesatura Privata + Diario Pasti + Stile + Bot -->
           <div class="stack-col">
+            <!-- Pesatura Corporea Privata -->
+            <article class="card">
+              <div class="card-head-row">
+                <div>
+                  <h2 id="weight-log-title" class="card-heading">⚖️ La Mia Pesatura (Privata)</h2>
+                  <p class="card-sub">Visibile solo nella tua stanza personale.</p>
+                </div>
+                <span id="weight-delta-badge" class="eyebrow-tag teal">—</span>
+              </div>
+
+              <form id="weight-log-form" class="weight-add-row">
+                <input id="weight-log-kg" class="input-field" type="number" step="0.1" min="35" max="180" placeholder="Es. 66.5 kg" required>
+                <input id="weight-log-note" class="input-field" type="text" placeholder="Nota (es. mattina)">
+                <button type="submit" class="btn btn-primary btn-sm">+ Registra</button>
+              </form>
+
+              <div id="weight-progress-box" class="tigelle-meter" style="margin-top:12px;">
+                <div class="tigelle-top">
+                  <span id="weight-summary-label">Attuale: — · Target: —</span>
+                  <strong id="weight-remaining-label">—</strong>
+                </div>
+                <div class="progress-track">
+                  <div id="weight-progress-fill" class="progress-fill" style="width: 10%;"></div>
+                </div>
+              </div>
+
+              <div id="weight-history-list" class="mini-log-list"></div>
+            </article>
+
+            <!-- Diario Pasti Pesati di Oggi (Privato) -->
+            <article class="card">
+              <div class="card-head-row">
+                <div>
+                  <h2 class="card-heading">🍽️ I Miei Pasti Pesati di Oggi (Privato)</h2>
+                  <p class="card-sub">Segna qui le tue grammature o pasti personali senza condividere.</p>
+                </div>
+                <span id="private-meals-count" class="eyebrow-tag">0 oggi</span>
+              </div>
+
+              <form id="private-meal-form" class="stack-form">
+                <div class="form-grid-2">
+                  <select id="private-meal-slot" class="input-field" aria-label="Momento pasto">
+                    <option value="🌅 Colazione">🌅 Colazione</option>
+                    <option value="🥗 Pranzo" selected>🥗 Pranzo</option>
+                    <option value="⚡ Spuntino">⚡ Spuntino</option>
+                    <option value="🍽️ Cena">🍽️ Cena</option>
+                  </select>
+                  <input id="private-meal-grams" class="input-field" type="text" placeholder="Grammi / qtà (es. 70g pasta + 140g pollo)">
+                </div>
+                <div class="inline-save-form">
+                  <input id="private-meal-desc" class="input-field" type="text" placeholder="Cosa ho mangiato (es. Pasta zucchine e ricotta)" required>
+                  <button type="submit" class="btn btn-primary btn-sm">+ Segna</button>
+                </div>
+              </form>
+
+              <div id="private-meals-list" class="mini-log-list"></div>
+            </article>
+
             <!-- Stile Personale -->
             <article class="card">
               <div class="card-head-row">
@@ -691,6 +826,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=2.1"></script>
+  <script type="module" src="app.js?v=2.2"></script>
 </body>
 </html>

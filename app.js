@@ -15,8 +15,12 @@ import {
   DAYS,
   DEFAULT_GROCERY,
   DEFAULT_PROFILES,
+  FRIDGE_CATALOG,
+  GROCERY_ZONES,
+  PORTION_GUIDE,
   RECIPES,
   SIMONE_BASE_SCHEDULE,
+  SMART_RECIPES,
   SPORTS_CATALOG,
   WEEKLY_MENU,
   WORKOUTS
@@ -99,6 +103,16 @@ function loadLocalStore() {
         userPrefs: {
           simone: { ...DEFAULT_USER_PREFS.simone, ...(parsed.userPrefs?.simone || {}) },
           angela: { ...DEFAULT_USER_PREFS.angela, ...(parsed.userPrefs?.angela || {}) }
+        },
+        fridgeItems: Array.isArray(parsed.fridgeItems) ? parsed.fridgeItems : ["Zucchine", "Insalata / Rucola", "Uova", "Ricotta", "Limone / Lime"],
+        dailyMealsLog: parsed.dailyMealsLog || {},
+        privateWeightLog: {
+          simone: Array.isArray(parsed.privateWeightLog?.simone) ? parsed.privateWeightLog.simone : [],
+          angela: Array.isArray(parsed.privateWeightLog?.angela) ? parsed.privateWeightLog.angela : []
+        },
+        privateMealNotes: {
+          simone: parsed.privateMealNotes?.simone || {},
+          angela: parsed.privateMealNotes?.angela || {}
         }
       };
     }
@@ -111,7 +125,11 @@ function loadLocalStore() {
     checkins: {},
     ideas: structuredClone(DEFAULT_IDEAS),
     sharedConfig: structuredClone(DEFAULT_SHARED_CONFIG),
-    userPrefs: structuredClone(DEFAULT_USER_PREFS)
+    userPrefs: structuredClone(DEFAULT_USER_PREFS),
+    fridgeItems: ["Zucchine", "Insalata / Rucola", "Uova", "Ricotta", "Limone / Lime"],
+    dailyMealsLog: {},
+    privateWeightLog: { simone: [], angela: [] },
+    privateMealNotes: { simone: {}, angela: {} }
   };
 }
 
@@ -119,7 +137,11 @@ function getFullSharedStatePayload() {
   return {
     ideas: store.ideas || [],
     sharedConfig: store.sharedConfig || structuredClone(DEFAULT_SHARED_CONFIG),
-    userPrefs: store.userPrefs || structuredClone(DEFAULT_USER_PREFS)
+    userPrefs: store.userPrefs || structuredClone(DEFAULT_USER_PREFS),
+    fridgeItems: store.fridgeItems || [],
+    dailyMealsLog: store.dailyMealsLog || {},
+    privateWeightLog: store.privateWeightLog || { simone: [], angela: [] },
+    privateMealNotes: store.privateMealNotes || { simone: {}, angela: {} }
   };
 }
 
@@ -130,10 +152,12 @@ async function syncSharedStateToCloud() {
 let store = loadLocalStore();
 let activeUser = localStorage.getItem("phoenix_active_user") || "simone"; // 'simone' | 'angela'
 let activeTab = "oggi"; // 'oggi' | 'sport' | 'cucina' | 'idee' | 'profilo'
-let activeKitchenTab = "spesa"; // 'spesa' | 'menu'
+let activeKitchenTab = "spesa"; // 'spesa' | 'frigo' | 'menu'
 let selectedDayKey = getTodayDayKey();
 let activeWorkoutFilter = "all";
 let activeIdeasFilter = "all"; // 'all' | 'open' | 'done'
+let selectedPortionId = "pasta";
+let portionMode = "normal"; // 'normal' | 'light'
 let adminMode = false; // Attivabile esplicitamente SOLO da Simone
 let profileTargetUser = activeUser; // Di default sempre il proprio profilo (in Admin Simone può ispezionare Angela)
 let scene3dController = { setMode: () => {}, pulse: () => {} };
@@ -216,11 +240,13 @@ function switchTab(tabId) {
 }
 
 function switchKitchenTab(subId) {
-  activeKitchenTab = subId === "menu" ? "menu" : "spesa";
+  const valid = ["spesa", "frigo", "menu"];
+  activeKitchenTab = valid.includes(subId) ? subId : "spesa";
   document.querySelectorAll(".subtab-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.kitchenTab === activeKitchenTab);
   });
   document.getElementById("kitchen-panel-spesa")?.classList.toggle("active", activeKitchenTab === "spesa");
+  document.getElementById("kitchen-panel-frigo")?.classList.toggle("active", activeKitchenTab === "frigo");
   document.getElementById("kitchen-panel-menu")?.classList.toggle("active", activeKitchenTab === "menu");
 }
 
@@ -1069,27 +1095,57 @@ function renderRecipes() {
   });
 }
 
+function normalizeGroceryZone(rawCat, itemName = "") {
+  const validIds = GROCERY_ZONES.map((z) => z.id);
+  if (validIds.includes(rawCat)) return rawCat;
+  const n = String(itemName || "").toLowerCase();
+  if (rawCat === "Ortofrutta") {
+    if (/banan|mel[ae]|per[ae]|kiwi|frutt|limon|lime|aranc/.test(n)) return "Frutta";
+    return "Verdura";
+  }
+  if (rawCat === "Proteine") {
+    if (/salmon|orat|branzin|gamber|tonn|merluzz|pesc/.test(n)) return "Pesce";
+    if (/uov/.test(n)) return "Frigo & Uova";
+    return "Carne";
+  }
+  if (rawCat === "Frigo") return "Frigo & Uova";
+  if (rawCat === "Dispensa") return "Carboidrati & Dispensa";
+  return "Carboidrati & Dispensa";
+}
+
+function guessZoneForIngredient(ingName) {
+  for (const z of FRIDGE_CATALOG) {
+    if (z.items.includes(ingName)) return z.zone;
+  }
+  const n = ingName.toLowerCase();
+  if (/pollo|tacchino|carne|fassona|bresaola|crudo|macinato/.test(n)) return "Carne";
+  if (/salmon|tonn|gamber|merluzz|orat|branzin|pesce/.test(n)) return "Pesce";
+  if (/mel[ae]|per[ae]|banan|limon|lime|aranc|frutti/.test(n)) return "Frutta";
+  if (/zucchin|insalat|rucol|pomodor|spinac|patat|broccol|fungh|zucc|carot|avocad/.test(n)) return "Verdura";
+  if (/uov|feta|ricott|yogurt|skyr|parmigian|grana|stracchin|mozzarell/.test(n)) return "Frigo & Uova";
+  return "Carboidrati & Dispensa";
+}
+
 function renderGrocery() {
   const cols = document.getElementById("grocery-columns");
   if (!cols) return;
   cols.innerHTML = "";
-  const categories = ["Ortofrutta", "Proteine", "Frigo", "Dispensa"];
 
   const checkedCount = store.grocery.filter((g) => g.checked).length;
   document.getElementById("grocery-counter").textContent =
     `${checkedCount} / ${store.grocery.length} nel carrello`;
 
-  categories.forEach((cat) => {
-    const items = store.grocery.filter((g) => g.category === cat);
+  GROCERY_ZONES.forEach((zone) => {
+    const items = store.grocery.filter((g) => normalizeGroceryZone(g.category, g.name) === zone.id);
     const remaining = items.filter((i) => !i.checked).length;
     const box = document.createElement("div");
     box.className = "grocery-cat";
-    box.innerHTML = `<h4>${cat} · ${remaining} da prendere</h4>`;
+    box.innerHTML = `<h4>${zone.label} · ${remaining} da prendere</h4>`;
 
     if (!items.length) {
       const empty = document.createElement("div");
       empty.className = "card-sub";
-      empty.textContent = "Nessun prodotto qui.";
+      empty.textContent = "Nessun prodotto in questa corsia.";
       box.appendChild(empty);
     }
 
@@ -1127,6 +1183,528 @@ function renderGrocery() {
     });
 
     cols.appendChild(box);
+  });
+}
+
+// ============================================================================
+// SUB-VISTA B (CUCINA): COSA ABBIAMO MANGIATO OGGI + FRIGO/OFFERTE + RICETTE SMART
+// ============================================================================
+const MEAL_TYPE_LABELS = {
+  carbo: "🍝 Pasta / Carbo",
+  protein: "🥩 Proteine & Verdure",
+  light: "🥗 Leggero",
+  heavy: "🍕 Fuori / Pesante"
+};
+
+function getTodayMealsEntry() {
+  const today = getTodayIso();
+  if (!store.dailyMealsLog) store.dailyMealsLog = {};
+  if (!store.dailyMealsLog[today]) store.dailyMealsLog[today] = {};
+  return store.dailyMealsLog[today];
+}
+
+function getRecommendedDinnerProfile() {
+  const todayLog = getTodayMealsEntry();
+  const types = [todayLog.simone?.type, todayLog.angela?.type].filter(Boolean);
+  if (!types.length) {
+    return {
+      profile: "balanced",
+      title: "✨ Consiglio Cena di Stasera",
+      desc: "Segna com'hai mangiato a pranzo: bilanciamo subito le proposte cena per entrambi!"
+    };
+  }
+  if (types.includes("heavy") || types.includes("carbo")) {
+    return {
+      profile: "light_protein",
+      title: "🥗 Stasera: Cena Proteica & Leggera",
+      desc: "Oggi ci sono già stati carboidrati o un pasto più ricco → in cima ti propongo cene proteiche con verdure (es. Fassona, pollo/tacchino, frittata, salmone o insalatone)."
+    };
+  }
+  if (types.every((t) => t === "light")) {
+    return {
+      profile: "comfort_energy",
+      title: "⚡ Stasera: Piatto Completo & Ricarica",
+      desc: "Oggi siete stati leggeri → via libera a un piatto completo bilanciato (pasta proteica, riso & gamberi o salmone & patate)!"
+    };
+  }
+  return {
+    profile: "balanced",
+    title: "⚖️ Stasera: Cena Equilibrata 1 Piatto / 2 Dosi",
+    desc: "Giornata super pulita → perfette bowl mediterranee, pesce con patate o piatti completi con porzioni calibrate."
+  };
+}
+
+function renderDayMealBalancer() {
+  const todayLog = getTodayMealsEntry();
+  const myLog = todayLog[activeUser] || {};
+  const partnerUid = getPartnerId(activeUser);
+  const partnerLog = todayLog[partnerUid] || {};
+  const partnerName = store.profiles[partnerUid].display_name;
+
+  document.querySelectorAll(".day-meal-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.mealType === myLog.type);
+  });
+
+  const noteInput = document.getElementById("day-meal-note-input");
+  if (noteInput && document.activeElement !== noteInput) {
+    noteInput.value = myLog.note || "";
+  }
+
+  const partnerPill = document.getElementById("day-meal-partner-pill");
+  if (partnerPill) {
+    const pTypeLabel = MEAL_TYPE_LABELS[partnerLog.type] || "non ancora segnato";
+    partnerPill.textContent = `${partnerName}: ${pTypeLabel}`;
+  }
+
+  const rec = getRecommendedDinnerProfile();
+  const titleEl = document.getElementById("dinner-balance-title");
+  const descEl = document.getElementById("dinner-balance-desc");
+  if (titleEl) titleEl.textContent = rec.title;
+  if (descEl) {
+    const partnerNoteBit = partnerLog.note ? ` (${partnerName} oggi: "${partnerLog.note}")` : "";
+    descEl.textContent = rec.desc + partnerNoteBit;
+  }
+}
+
+function initDayMealBalancerEvents() {
+  document.querySelectorAll(".day-meal-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const todayLog = getTodayMealsEntry();
+      const prev = todayLog[activeUser] || {};
+      const nextType = prev.type === btn.dataset.mealType ? "" : btn.dataset.mealType;
+      todayLog[activeUser] = { ...prev, type: nextType };
+      persistLocal();
+      renderDayMealBalancer();
+      renderFridgeAndSmartRecipes();
+      await syncSharedStateToCloud();
+    });
+  });
+
+  document.getElementById("day-meal-note-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = document.getElementById("day-meal-note-input");
+    const todayLog = getTodayMealsEntry();
+    todayLog[activeUser] = { ...(todayLog[activeUser] || {}), note: input.value.trim() };
+    persistLocal();
+    renderDayMealBalancer();
+    await syncSharedStateToCloud();
+    showToast("🍽️ Pranzo di oggi salvato per bilanciare la cena!");
+  });
+}
+
+function renderFridgeAndSmartRecipes() {
+  const zonesEl = document.getElementById("fridge-zones-container");
+  const gridEl = document.getElementById("smart-recipes-grid");
+  const counterEl = document.getElementById("fridge-counter");
+  if (!zonesEl || !gridEl) return;
+
+  const selectedSet = new Set(store.fridgeItems || []);
+  if (counterEl) {
+    counterEl.textContent = selectedSet.size
+      ? `${selectedSet.size} ingredienti selezionati nel frigo / in offerta (sync live).`
+      : "Tocca cosa avete già a casa o cosa vedi in offerta al supermercato.";
+  }
+
+  // Catalogo standard + eventuali ingredienti personalizzati aggiunti dall'utente
+  const catalogItemsSet = new Set(FRIDGE_CATALOG.flatMap((z) => z.items));
+  const customExtras = (store.fridgeItems || []).filter((it) => !catalogItemsSet.has(it));
+
+  zonesEl.innerHTML = "";
+  FRIDGE_CATALOG.forEach((zone) => {
+    const block = document.createElement("div");
+    block.className = "fridge-zone-block";
+    block.innerHTML = `<div class="fridge-zone-title">${zone.label}</div><div class="fridge-chips-wrap"></div>`;
+    const wrap = block.querySelector(".fridge-chips-wrap");
+
+    zone.items.forEach((item) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = `fridge-chip ${selectedSet.has(item) ? "selected" : ""}`;
+      chip.textContent = selectedSet.has(item) ? `✓ ${item}` : item;
+      chip.addEventListener("click", async () => {
+        if (selectedSet.has(item)) {
+          store.fridgeItems = (store.fridgeItems || []).filter((x) => x !== item);
+        } else {
+          store.fridgeItems = [...(store.fridgeItems || []), item];
+        }
+        persistLocal();
+        renderFridgeAndSmartRecipes();
+        await syncSharedStateToCloud();
+      });
+      wrap.appendChild(chip);
+    });
+    zonesEl.appendChild(block);
+  });
+
+  if (customExtras.length) {
+    const extraBlock = document.createElement("div");
+    extraBlock.className = "fridge-zone-block";
+    extraBlock.innerHTML = `<div class="fridge-zone-title">✨ Extra in Frigo / Offerte</div><div class="fridge-chips-wrap"></div>`;
+    const wrap = extraBlock.querySelector(".fridge-chips-wrap");
+    customExtras.forEach((item) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "fridge-chip selected";
+      chip.textContent = `✓ ${item} ✕`;
+      chip.addEventListener("click", async () => {
+        store.fridgeItems = (store.fridgeItems || []).filter((x) => x !== item);
+        persistLocal();
+        renderFridgeAndSmartRecipes();
+        await syncSharedStateToCloud();
+      });
+      wrap.appendChild(chip);
+    });
+    zonesEl.appendChild(extraBlock);
+  }
+
+  // Ranking ricette in base a: (1) ingredienti già in frigo + (2) bilanciamento pranzo di oggi
+  const recProfile = getRecommendedDinnerProfile().profile;
+  const scored = SMART_RECIPES.map((r) => {
+    const have = r.ingredients.filter((ing) => selectedSet.has(ing));
+    const missing = r.ingredients.filter((ing) => !selectedSet.has(ing));
+    const ratio = have.length / Math.max(1, r.ingredients.length);
+    const balanceBonus = r.profile === recProfile ? 0.32 : 0;
+    return { recipe: r, have, missing, ratio, score: ratio + balanceBonus };
+  }).sort((a, b) => b.score - a.score || a.missing.length - b.missing.length);
+
+  gridEl.innerHTML = "";
+  scored.forEach(({ recipe: r, have, missing }) => {
+    const isReady = missing.length === 0;
+    const isBalancedMatch = r.profile === recProfile;
+    const statusBadge = isReady
+      ? `<span class="eyebrow-tag teal">✅ Hai già tutto!</span>`
+      : missing.length === 1
+        ? `<span class="eyebrow-tag gold">🛒 Manca solo 1 cosa</span>`
+        : `<span class="eyebrow-tag">🛒 Mancano ${missing.length} cose</span>`;
+
+    const card = document.createElement("article");
+    card.className = "item-card";
+    card.innerHTML = `
+      <div>
+        <div class="item-card-top">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            ${statusBadge}
+            ${isBalancedMatch ? `<span class="eyebrow-tag teal">🎯 Bilanciata oggi</span>` : ""}
+          </div>
+          <span class="item-emoji">${r.emoji}</span>
+        </div>
+        <h3 class="item-title">${escapeHtml(r.title)}</h3>
+        <div class="item-meta-row">
+          <span class="item-meta-pill">⏱️ ${escapeHtml(r.time)}</span>
+          <span class="item-meta-pill">${escapeHtml(r.profileLabel)}</span>
+          <span class="item-meta-pill">🔥 ${escapeHtml(r.calories)}</span>
+        </div>
+        <div class="ing-pills-row">
+          ${have.map((i) => `<span class="ing-pill have">✓ ${escapeHtml(i)}</span>`).join("")}
+          ${missing.map((i) => `<span class="ing-pill missing">+ ${escapeHtml(i)}</span>`).join("")}
+        </div>
+        <div class="portion-box"><strong>🥊 Simone:</strong> ${escapeHtml(r.portions.simone)}</div>
+        <div class="portion-box"><strong>🩺 Angela:</strong> ${escapeHtml(r.portions.angela)}</div>
+        <div class="item-details-box hidden">
+          <ol>
+            ${r.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}
+          </ol>
+        </div>
+      </div>
+      <div class="item-card-actions">
+        <button type="button" class="btn btn-soft btn-sm toggle-smart-steps">👨‍🍳 Preparazione</button>
+        ${
+          missing.length
+            ? `<button type="button" class="btn btn-primary btn-sm add-missing-grocery-btn">🛒 Metti mancanti in Spesa (${missing.length})</button>`
+            : `<span class="eyebrow-tag teal">Pronta da cucinare!</span>`
+        }
+      </div>
+    `;
+
+    const detailsBox = card.querySelector(".item-details-box");
+    const toggleBtn = card.querySelector(".toggle-smart-steps");
+    toggleBtn.addEventListener("click", () => {
+      const hidden = detailsBox.classList.toggle("hidden");
+      toggleBtn.textContent = hidden ? "👨‍🍳 Preparazione" : "▲ Chiudi step";
+    });
+
+    card.querySelector(".add-missing-grocery-btn")?.addEventListener("click", async () => {
+      const existingNames = new Set(store.grocery.map((g) => g.name.toLowerCase()));
+      const added = [];
+      missing.forEach((ing, idx) => {
+        if (!existingNames.has(ing.toLowerCase())) {
+          const newItem = {
+            id: `g-${Date.now()}-${idx}`,
+            category: guessZoneForIngredient(ing),
+            name: ing,
+            qty: "per cena",
+            checked: false,
+            added_by: activeUser
+          };
+          store.grocery.unshift(newItem);
+          added.push(newItem);
+        }
+      });
+      if (!added.length) {
+        showToast("🛒 Gli ingredienti mancanti erano già nella Lista Spesa!");
+        return;
+      }
+      persistLocal();
+      renderGrocery();
+      await upsertManyGroceryCloud(added);
+      showToast(`🛒 Aggiunti ${added.length} ingredienti alla Spesa!`);
+    });
+
+    gridEl.appendChild(card);
+  });
+}
+
+function initFridgeEvents() {
+  document.getElementById("fridge-clear-btn")?.addEventListener("click", async () => {
+    store.fridgeItems = [];
+    persistLocal();
+    renderFridgeAndSmartRecipes();
+    await syncSharedStateToCloud();
+    showToast("🧊 Frigo svuotato!");
+  });
+
+  document.getElementById("fridge-custom-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = document.getElementById("fridge-custom-input");
+    const val = input.value.trim();
+    if (!val) return;
+    if (!(store.fridgeItems || []).includes(val)) {
+      store.fridgeItems = [...(store.fridgeItems || []), val];
+      persistLocal();
+      renderFridgeAndSmartRecipes();
+      await syncSharedStateToCloud();
+      showToast(`🧊 "${val}" aggiunto al frigo!`);
+    }
+    input.value = "";
+  });
+}
+
+// ============================================================================
+// SUB-VISTA C (CUCINA): BILANCIA RAPIDA 1 PIATTO / 2 DOSI
+// ============================================================================
+function renderPortionCalculator() {
+  const chipsEl = document.getElementById("portion-chips");
+  const resEl = document.getElementById("portion-result-box");
+  if (!chipsEl || !resEl) return;
+
+  chipsEl.innerHTML = "";
+  PORTION_GUIDE.forEach((p) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `filter-pill ${p.id === selectedPortionId ? "active" : ""}`;
+    btn.textContent = p.label;
+    btn.addEventListener("click", () => {
+      selectedPortionId = p.id;
+      renderPortionCalculator();
+    });
+    chipsEl.appendChild(btn);
+  });
+
+  const item = PORTION_GUIDE.find((p) => p.id === selectedPortionId) || PORTION_GUIDE[0];
+  const factor = portionMode === "light" ? item.lightFactor : 1;
+  const sVal = Math.round((item.simone * factor) / 5) * 5;
+  const aVal = Math.round((item.angela * factor) / 5) * 5;
+  const totVal = sVal + aVal;
+
+  resEl.innerHTML = `
+    <div class="portion-stat-card">
+      <div class="portion-stat-label">🥊 Simone</div>
+      <div class="portion-stat-val">${sVal} ${item.unit}</div>
+    </div>
+    <div class="portion-stat-card">
+      <div class="portion-stat-label">🩺 Angela</div>
+      <div class="portion-stat-val">${aVal} ${item.unit}</div>
+    </div>
+    <div class="portion-stat-card total">
+      <div class="portion-stat-label">🍳 Totale Pentola</div>
+      <div class="portion-stat-val">${totVal} ${item.unit}</div>
+    </div>
+  `;
+}
+
+function initPortionCalculatorEvents() {
+  document.querySelectorAll(".portion-mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      portionMode = btn.dataset.portionMode === "light" ? "light" : "normal";
+      document.querySelectorAll(".portion-mode-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      renderPortionCalculator();
+    });
+  });
+}
+
+// ============================================================================
+// STANZA PRIVATA: PESATURA CORPOREA + DIARIO PASTI PESATI (SOLO PROFILO ATTIVO)
+// ============================================================================
+function renderPrivateWeightAndMeals() {
+  const uid = isAdminActive() ? profileTargetUser : activeUser;
+  const p = store.profiles[uid];
+  const logs = store.privateWeightLog?.[uid] || [];
+
+  const titleEl = document.getElementById("weight-log-title");
+  if (titleEl) {
+    titleEl.textContent = uid === activeUser
+      ? `⚖️ La Mia Pesatura (Privata)`
+      : `👑 Admin · Pesatura di ${p.display_name}`;
+  }
+
+  // Calcolo progresso peso & delta
+  const latest = logs[0];
+  const prev = logs[1];
+  const currentKg = latest ? Number(latest.kg) : (p.current_weight ? Number(p.current_weight) : null);
+  const targetKg = p.target_weight ? Number(p.target_weight) : null;
+
+  const deltaEl = document.getElementById("weight-delta-badge");
+  if (deltaEl) {
+    if (latest && prev) {
+      const diff = Number((latest.kg - prev.kg).toFixed(1));
+      deltaEl.textContent = diff === 0 ? "Stabile (0 kg)" : `${diff > 0 ? "+" : ""}${diff} kg`;
+    } else if (currentKg) {
+      deltaEl.textContent = `${currentKg} kg`;
+    } else {
+      deltaEl.textContent = "Nessuna pesata";
+    }
+  }
+
+  const sumEl = document.getElementById("weight-summary-label");
+  const remEl = document.getElementById("weight-remaining-label");
+  const fillEl = document.getElementById("weight-progress-fill");
+  if (sumEl && remEl && fillEl) {
+    sumEl.textContent = `Attuale: ${currentKg ? currentKg + " kg" : "—"} · Target: ${targetKg ? targetKg + " kg" : "—"}`;
+    if (currentKg && targetKg) {
+      const diffToTarget = Number((currentKg - targetKg).toFixed(1));
+      remEl.textContent = diffToTarget <= 0 ? "🎯 Obiettivo raggiunto!" : `-${diffToTarget} kg al target`;
+      const startKg = logs.length ? Number(logs[logs.length - 1].kg) : currentKg + 3;
+      const totalSpan = Math.max(1, Math.abs(startKg - targetKg));
+      const doneSpan = Math.max(0, Math.abs(startKg - currentKg));
+      const pct = diffToTarget <= 0 ? 100 : Math.min(95, Math.max(10, Math.round((doneSpan / totalSpan) * 100)));
+      fillEl.style.width = `${pct}%`;
+    } else {
+      remEl.textContent = "Imposta target nella scheda";
+      fillEl.style.width = "12%";
+    }
+  }
+
+  const historyEl = document.getElementById("weight-history-list");
+  if (historyEl) {
+    historyEl.innerHTML = "";
+    if (!logs.length) {
+      historyEl.innerHTML = `<div class="card-sub">Registra la tua prima pesata qui sopra (resta privata).</div>`;
+    } else {
+      logs.slice(0, 8).forEach((entry) => {
+        const row = document.createElement("div");
+        row.className = "mini-log-row";
+        row.innerHTML = `
+          <div>
+            <strong>${Number(entry.kg).toFixed(1)} kg</strong>
+            ${entry.note ? ` · <span>${escapeHtml(entry.note)}</span>` : ""}
+            <div class="mini-log-meta">${escapeHtml(entry.date)}</div>
+          </div>
+          <button type="button" class="g-del" title="Elimina pesata">✕</button>
+        `;
+        row.querySelector(".g-del").addEventListener("click", async () => {
+          store.privateWeightLog[uid] = (store.privateWeightLog[uid] || []).filter((x) => x.id !== entry.id);
+          persistLocal();
+          renderPrivateWeightAndMeals();
+          await syncSharedStateToCloud();
+        });
+        historyEl.appendChild(row);
+      });
+    }
+  }
+
+  // Diario Pasti Pesati di Oggi (Privato)
+  const today = getTodayIso();
+  const todayMeals = store.privateMealNotes?.[uid]?.[today] || [];
+  const countEl = document.getElementById("private-meals-count");
+  if (countEl) countEl.textContent = `${todayMeals.length} oggi`;
+
+  const mealsEl = document.getElementById("private-meals-list");
+  if (mealsEl) {
+    mealsEl.innerHTML = "";
+    if (!todayMeals.length) {
+      mealsEl.innerHTML = `<div class="card-sub">Nessun pasto pesato segnato oggi nel tuo diario privato.</div>`;
+    } else {
+      todayMeals.forEach((m) => {
+        const row = document.createElement("div");
+        row.className = "mini-log-row";
+        row.innerHTML = `
+          <div>
+            <strong>${escapeHtml(m.slot)}</strong> · ${escapeHtml(m.desc)}
+            ${m.grams ? `<div class="mini-log-meta">⚖️ ${escapeHtml(m.grams)}</div>` : ""}
+          </div>
+          <button type="button" class="g-del" title="Rimuovi">✕</button>
+        `;
+        row.querySelector(".g-del").addEventListener("click", async () => {
+          store.privateMealNotes[uid][today] = (store.privateMealNotes[uid][today] || []).filter((x) => x.id !== m.id);
+          persistLocal();
+          renderPrivateWeightAndMeals();
+          await syncSharedStateToCloud();
+        });
+        mealsEl.appendChild(row);
+      });
+    }
+  }
+}
+
+function initPrivateWeightAndMealsEvents() {
+  document.getElementById("weight-log-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const uid = isAdminActive() ? profileTargetUser : activeUser;
+    const kgInput = document.getElementById("weight-log-kg");
+    const noteInput = document.getElementById("weight-log-note");
+    const kgVal = Number(kgInput.value);
+    if (!kgVal || isNaN(kgVal)) return;
+
+    if (!store.privateWeightLog) store.privateWeightLog = { simone: [], angela: [] };
+    if (!Array.isArray(store.privateWeightLog[uid])) store.privateWeightLog[uid] = [];
+
+    store.privateWeightLog[uid].unshift({
+      id: `w-${Date.now()}`,
+      date: getTodayIso(),
+      kg: Number(kgVal.toFixed(1)),
+      note: noteInput.value.trim()
+    });
+    store.profiles[uid].current_weight = Number(kgVal.toFixed(1));
+
+    kgInput.value = "";
+    noteInput.value = "";
+    persistLocal();
+    renderPrivateWeightAndMeals();
+    populateDirectProfileForm();
+    renderAdminSection();
+
+    await upsertProfileCloud(store.profiles[uid]);
+    await syncSharedStateToCloud();
+    showToast(`⚖️ Pesata salvata (${kgVal.toFixed(1)} kg) nel tuo spazio privato!`);
+  });
+
+  document.getElementById("private-meal-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const uid = isAdminActive() ? profileTargetUser : activeUser;
+    const slot = document.getElementById("private-meal-slot").value;
+    const grams = document.getElementById("private-meal-grams").value.trim();
+    const descInput = document.getElementById("private-meal-desc");
+    const desc = descInput.value.trim();
+    if (!desc) return;
+
+    const today = getTodayIso();
+    if (!store.privateMealNotes) store.privateMealNotes = { simone: {}, angela: {} };
+    if (!store.privateMealNotes[uid]) store.privateMealNotes[uid] = {};
+    if (!Array.isArray(store.privateMealNotes[uid][today])) store.privateMealNotes[uid][today] = [];
+
+    store.privateMealNotes[uid][today].unshift({
+      id: `pm-${Date.now()}`,
+      slot,
+      grams,
+      desc
+    });
+
+    descInput.value = "";
+    document.getElementById("private-meal-grams").value = "";
+    persistLocal();
+    renderPrivateWeightAndMeals();
+    await syncSharedStateToCloud();
+    showToast("🍽️ Pasto salvato nel tuo diario privato!");
   });
 }
 
@@ -1580,6 +2158,7 @@ function initPersonalizationAndAdminEvents() {
     if (!adminMode) profileTargetUser = activeUser;
     renderAdminSection();
     populateDirectProfileForm();
+    renderPrivateWeightAndMeals();
     showToast(adminMode ? "👑 Modalità Admin attivata" : "Modalità Admin chiusa");
   });
 
@@ -1588,6 +2167,7 @@ function initPersonalizationAndAdminEvents() {
     profileTargetUser = activeUser;
     renderAdminSection();
     populateDirectProfileForm();
+    renderPrivateWeightAndMeals();
   });
 
   document.getElementById("admin-switch-inspect-btn")?.addEventListener("click", () => {
@@ -1595,6 +2175,7 @@ function initPersonalizationAndAdminEvents() {
     profileTargetUser = profileTargetUser === "angela" ? "simone" : "angela";
     renderAdminSection();
     startBotSession(profileTargetUser);
+    renderPrivateWeightAndMeals();
     showToast(`🔍 Scheda attiva: ${store.profiles[profileTargetUser].display_name}`);
   });
 
@@ -1677,6 +2258,24 @@ async function pullCloudIntoStore(silent = false) {
       store.userPrefs = {
         simone: { ...DEFAULT_USER_PREFS.simone, ...(cloud.state.userPrefs.simone || {}) },
         angela: { ...DEFAULT_USER_PREFS.angela, ...(cloud.state.userPrefs.angela || {}) }
+      };
+    }
+    if (Array.isArray(cloud.state?.fridgeItems)) {
+      store.fridgeItems = cloud.state.fridgeItems;
+    }
+    if (cloud.state?.dailyMealsLog) {
+      store.dailyMealsLog = cloud.state.dailyMealsLog;
+    }
+    if (cloud.state?.privateWeightLog) {
+      store.privateWeightLog = {
+        simone: Array.isArray(cloud.state.privateWeightLog.simone) ? cloud.state.privateWeightLog.simone : [],
+        angela: Array.isArray(cloud.state.privateWeightLog.angela) ? cloud.state.privateWeightLog.angela : []
+      };
+    }
+    if (cloud.state?.privateMealNotes) {
+      store.privateMealNotes = {
+        simone: cloud.state.privateMealNotes.simone || {},
+        angela: cloud.state.privateMealNotes.angela || {}
       };
     }
     persistLocal();
@@ -1781,10 +2380,14 @@ function renderAllViews() {
   renderDailyMenu();
   renderRecipes();
   renderGrocery();
+  renderDayMealBalancer();
+  renderFridgeAndSmartRecipes();
+  renderPortionCalculator();
   renderIdeas();
   applyUserPersonalization();
   renderAdminSection();
   populateDirectProfileForm();
+  renderPrivateWeightAndMeals();
   syncModeButtonsUI();
 }
 
@@ -1820,6 +2423,10 @@ async function bootstrap() {
   initCheckinEvents();
   initTimerControls();
   initGroceryEvents();
+  initDayMealBalancerEvents();
+  initFridgeEvents();
+  initPortionCalculatorEvents();
+  initPrivateWeightAndMealsEvents();
   initIdeasEvents();
   initPersonalizationAndAdminEvents();
   initBotAndProfileEvents();
