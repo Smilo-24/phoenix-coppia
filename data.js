@@ -13,11 +13,11 @@ export const DAYS = [
 ];
 
 export const ANGELA_SHIFT_OPTIONS = [
-  { id: "Mattina", emoji: "🌅", time: "07:30–14:30", coupleWindow: "Pomeriggio & Cena Sacra 20:30 insieme" },
-  { id: "Pomeriggio", emoji: "☀️", time: "14:00–20:30", coupleWindow: "Colazione insieme + decompressione serale" },
-  { id: "Notte", emoji: "🌙", time: "20:00–08:00", coupleWindow: "Modalità Sopravvivenza: pranzo pronto da Chef Simone" },
-  { id: "Riposo", emoji: "🌿", time: "Giorno libero", coupleWindow: "Allenamento di coppia + cena rilassata" },
-  { id: "Libero", emoji: "⛰️", time: "Weekend / Off", coupleWindow: "Gita Collina Torino / Montagna + Colazione lenta" }
+  { id: "Ufficio 07–16:30", emoji: "🏢", time: "07:00–16:30", coupleWindow: "Pomeriggio tardi (17:30+) corsa/allenamento & cena insieme!" },
+  { id: "Ufficio 07–17:00", emoji: "🕔", time: "07:00–17:00", coupleWindow: "Allenamento serale + cena sana cucinata insieme" },
+  { id: "Smart / Corta", emoji: "🏠", time: "Orario ridotto", coupleWindow: "Pomeriggio più morbido: sport insieme + spesa o relax" },
+  { id: "Ferie / Riposo", emoji: "🌿", time: "Giorno libero", coupleWindow: "Giornata leggera: allenamento di coppia + cena rilassata" },
+  { id: "Weekend", emoji: "⛰️", time: "Sab / Dom", coupleWindow: "Collina Torino / Montagna, colazione lenta & serata premio" }
 ];
 
 export const SIMONE_BASE_SCHEDULE = {
@@ -72,26 +72,26 @@ export const DEFAULT_PROFILES = {
     user_id: "angela",
     display_name: "Angela",
     avatar_emoji: "🩺",
-    role_label: "Dottoressa & Radar Anti-Fuffa",
-    goal_text: "Rimettermi in forma con leggerezza, tono muscolare ed energia vera incastrando i turni.",
+    role_label: "Amministrazione Ospedale",
+    goal_text: "Rimettermi in forma con leggerezza, tono muscolare ed energia vera incastrando lavoro e riposo.",
     current_weight: null,
     target_weight: null,
     energy_level: 7,
     mood_mode: "phoenix",
-    status_note: "Compila il tuo Profilo Bot qui sotto per personalizzare turni, sport e gusti!",
+    status_note: "Pronta per questa giornata insieme!",
     favorite_sports: ["Camminata Collina", "Circuito Coppia Home", "Pilates & Mobilità"],
     weekly_workout_target: 3,
     diet_likes: "Piatti freschi, cucina di Simone, verdure di stagione",
-    diet_dislikes: "Da impostare nel Profilo Bot",
+    diet_dislikes: "Da impostare nella scheda personale",
     favorite_cheat_meal: "Tigelle del sabato sera insieme",
     weekly_shifts: {
-      lun: "Mattina",
-      mar: "Mattina",
-      mer: "Pomeriggio",
-      gio: "Mattina",
-      ven: "Riposo",
-      sab: "Libero",
-      dom: "Libero"
+      lun: "Ufficio 07–16:30",
+      mar: "Ufficio 07–16:30",
+      mer: "Ufficio 07–17:00",
+      gio: "Ufficio 07–16:30",
+      ven: "Ufficio 07–16:30",
+      sab: "Weekend",
+      dom: "Weekend"
     }
   }
 };

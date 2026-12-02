@@ -489,10 +489,10 @@ body.light-mode #phoenix-3d-canvas {
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
     border-top: 1px solid var(--border);
-    padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+    padding: 7px 6px calc(9px + env(safe-area-inset-bottom, 0px));
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 6px;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 3px;
   }
   .dock-btn {
     border: none;
@@ -504,12 +504,13 @@ body.light-mode #phoenix-3d-canvas {
     align-items: center;
     justify-content: center;
     gap: 3px;
-    padding: 7px 4px;
-    border-radius: 14px;
-    font-size: 0.74rem;
+    padding: 6px 2px;
+    border-radius: 12px;
+    font-size: 0.7rem;
     font-weight: 700;
     cursor: pointer;
     transition: all 0.16s ease;
+    white-space: nowrap;
   }
   .dock-btn .dock-ico {
     font-size: 1.25rem;

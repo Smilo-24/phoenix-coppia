@@ -129,10 +129,11 @@ async function syncSharedStateToCloud() {
 
 let store = loadLocalStore();
 let activeUser = localStorage.getItem("phoenix_active_user") || "simone"; // 'simone' | 'angela'
-let activeTab = "oggi"; // 'oggi' | 'sport' | 'cucina' | 'profilo'
+let activeTab = "oggi"; // 'oggi' | 'sport' | 'cucina' | 'idee' | 'profilo'
 let activeKitchenTab = "spesa"; // 'spesa' | 'menu'
 let selectedDayKey = getTodayDayKey();
 let activeWorkoutFilter = "all";
+let activeIdeasFilter = "all"; // 'all' | 'open' | 'done'
 let adminMode = false; // Attivabile esplicitamente SOLO da Simone
 let profileTargetUser = activeUser; // Di default sempre il proprio profilo (in Admin Simone può ispezionare Angela)
 let scene3dController = { setMode: () => {}, pulse: () => {} };
@@ -166,6 +167,18 @@ function escapeHtml(str) {
     .replaceAll("'", "&#39;");
 }
 
+function normalizeAngelaScheduleId(raw, dayKey = "lun") {
+  if (!raw) return dayKey === "sab" || dayKey === "dom" ? "Weekend" : "Ufficio 07–16:30";
+  const legacyMap = {
+    Mattina: "Ufficio 07–16:30",
+    Pomeriggio: "Ufficio 07–17:00",
+    Notte: "Ufficio 07–17:00",
+    Riposo: "Ferie / Riposo",
+    Libero: "Weekend"
+  };
+  return legacyMap[raw] || raw;
+}
+
 // ============================================================================
 // TOAST NOTIFICATIONS
 // ============================================================================
@@ -188,7 +201,7 @@ function showToast(msg) {
 // NAVIGAZIONE A TAB (SPA MOBILE-FIRST)
 // ============================================================================
 function switchTab(tabId) {
-  const valid = ["oggi", "sport", "cucina", "profilo"];
+  const valid = ["oggi", "sport", "cucina", "idee", "profilo"];
   if (!valid.includes(tabId)) return;
   activeTab = tabId;
 
@@ -419,7 +432,7 @@ function renderAdminSection() {
             <h4>${p.avatar_emoji} ${escapeHtml(p.display_name)}</h4>
             <div>⚡ Energia: <strong>${p.energy_level || 7}/10</strong> · ⚖️ Peso: <strong>${weightStr}</strong></div>
             <div>✅ Check-in oggi: <strong>${doneCount}/4</strong> · 💧 ${Number(ck.water_liters || 0).toFixed(1)} L</div>
-            <div>📅 Oggi: ${escapeHtml(p.weekly_shifts?.[todayKey] || "-")}</div>
+            <div>📅 Oggi: ${escapeHtml(uid === "angela" ? normalizeAngelaScheduleId(p.weekly_shifts?.[todayKey], todayKey) : (p.weekly_shifts?.[todayKey] || "-"))}</div>
             ${ck.note ? `<div style="margin-top:4px;color:var(--text-muted);">📝 "${escapeHtml(ck.note)}"</div>` : ""}
           </div>
         `;
@@ -521,9 +534,11 @@ function renderTodayPartnerCard() {
   document.getElementById("partner-msg-eyebrow").textContent = `Messaggino da ${partner.display_name}`;
   document.getElementById("partner-energy-chip").textContent = `⚡ ${partner.energy_level || 7}/10`;
 
-  const partnerShiftRaw = partner.weekly_shifts?.[todayKey] || (partnerUid === "angela" ? "Mattina" : "Sede S07");
+  const partnerShiftRaw = partnerUid === "angela"
+    ? normalizeAngelaScheduleId(partner.weekly_shifts?.[todayKey], todayKey)
+    : (partner.weekly_shifts?.[todayKey] || "Sede S07");
   document.getElementById("partner-shift-chip").textContent =
-    partnerUid === "angela" ? `Turno: ${partnerShiftRaw}` : partnerShiftRaw;
+    partnerUid === "angela" ? `💼 ${partnerShiftRaw}` : partnerShiftRaw;
 
   const partnerNote = (partner.status_note || "").trim();
   document.getElementById("partner-msg-text").textContent = partnerNote
@@ -617,12 +632,12 @@ function renderDaysStrip() {
   strips.forEach((strip) => {
     strip.innerHTML = "";
     DAYS.forEach((d) => {
-      const shiftId = angShifts[d.key] || "Mattina";
+      const shiftId = normalizeAngelaScheduleId(angShifts[d.key], d.key);
       const shiftMeta = ANGELA_SHIFT_OPTIONS.find((x) => x.id === shiftId) || ANGELA_SHIFT_OPTIONS[0];
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = `day-pill ${d.key === selectedDayKey ? "active" : ""}`;
-      btn.innerHTML = `<strong>${d.short}</strong><span>${shiftMeta.emoji} ${shiftMeta.id}</span>`;
+      btn.innerHTML = `<strong>${d.short}</strong><span>${shiftMeta.emoji} ${shiftMeta.id.replace("Ufficio ", "")}</span>`;
       btn.addEventListener("click", () => {
         selectedDayKey = d.key;
         renderDaysStrip();
@@ -638,7 +653,7 @@ function renderDaysStrip() {
 function renderRoutineDay() {
   const dayObj = DAYS.find((d) => d.key === selectedDayKey) || DAYS[0];
   const simoSched = SIMONE_BASE_SCHEDULE[selectedDayKey];
-  const angShiftId = store.profiles.angela.weekly_shifts?.[selectedDayKey] || "Mattina";
+  const angShiftId = normalizeAngelaScheduleId(store.profiles.angela.weekly_shifts?.[selectedDayKey], selectedDayKey);
   const angShift = ANGELA_SHIFT_OPTIONS.find((x) => x.id === angShiftId) || ANGELA_SHIFT_OPTIONS[0];
   const survival = getCurrentMode() === "survival";
 
@@ -675,7 +690,7 @@ function renderRoutineDay() {
       renderDaysStrip();
       renderRoutineDay();
       renderTodayPartnerCard();
-      showToast(`🩺 Turno di Angela (${dayObj.short}): ${opt.id}`);
+      showToast(`💼 Orario Angela (${dayObj.short}): ${opt.id}`);
       await upsertProfileCloud(store.profiles.angela);
     });
     chipsWrap.appendChild(chip);
@@ -1411,14 +1426,20 @@ function renderIdeas() {
   const ideas = store.ideas || [];
   const openCount = ideas.filter((i) => i.status !== "done").length;
   const badge = document.getElementById("ideas-open-badge");
-  if (badge) badge.textContent = String(openCount);
+  if (badge) badge.textContent = `${openCount} da fare`;
 
-  if (!ideas.length) {
-    list.innerHTML = `<div class="card-sub">Nessuna idea ancora.</div>`;
+  const filtered = ideas.filter((i) => {
+    if (activeIdeasFilter === "open") return i.status !== "done";
+    if (activeIdeasFilter === "done") return i.status === "done";
+    return true;
+  });
+
+  if (!filtered.length) {
+    list.innerHTML = `<div class="card-sub">Nessuna osservazione o idea in questa vista.</div>`;
     return;
   }
 
-  ideas.forEach((idea) => {
+  filtered.forEach((idea) => {
     const isDone = idea.status === "done";
     const who = idea.author === "simone" ? "🥊 Simone" : idea.author === "angela" ? "🩺 Angela" : "🔥 Coppia";
     const row = document.createElement("div");
@@ -1458,6 +1479,14 @@ function renderIdeas() {
 }
 
 function initIdeasEvents() {
+  document.querySelectorAll(".ideas-filter-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeIdeasFilter = btn.dataset.ideasFilter || "all";
+      document.querySelectorAll(".ideas-filter-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      renderIdeas();
+    });
+  });
+
   document.getElementById("idea-add-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const cat = document.getElementById("idea-cat-input").value;
@@ -1478,7 +1507,7 @@ function initIdeasEvents() {
     renderIdeas();
     input.value = "";
     const synced = await syncSharedStateToCloud();
-    showToast(synced ? "💡 Idea salvata su Supabase!" : "💡 Idea salvata in locale!");
+    showToast(synced ? "💡 Salvata su Supabase (pronta per il Vault Virgo)!" : "💡 Salvata in locale!");
   });
 }
 

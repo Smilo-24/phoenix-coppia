@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,600;0,9..40,700;0,9..40,800;1,9..40,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2.0">
+  <link rel="stylesheet" href="style.css?v=2.1">
 </head>
 <body>
   <!-- Sfondo 3D discreto (non invasivo per la lettura) -->
@@ -64,7 +64,8 @@
           <button type="button" class="nav-tab-btn active" data-tab="oggi">🏠 Oggi</button>
           <button type="button" class="nav-tab-btn" data-tab="sport">🏋️ Sport</button>
           <button type="button" class="nav-tab-btn" data-tab="cucina">🛒 Cucina</button>
-          <button type="button" class="nav-tab-btn" data-tab="profilo">👤 Mio Spazio</button>
+          <button type="button" class="nav-tab-btn" data-tab="idee">💡 Idee AI</button>
+          <button type="button" class="nav-tab-btn" data-tab="profilo">👤 Spazio</button>
         </nav>
 
         <!-- Azioni Rapide Header -->
@@ -107,7 +108,7 @@
               <div>
                 <div class="partner-msg-eyebrow" id="partner-msg-eyebrow">Messaggino da Angela</div>
                 <div class="partner-msg-meta">
-                  <span class="meta-chip" id="partner-shift-chip">Turno: Mattina</span>
+                <div class="meta-chip" id="partner-shift-chip">🏢 07:00–16:30</div>
                   <span class="meta-chip energy" id="partner-energy-chip">⚡ 7/10</span>
                 </div>
               </div>
@@ -224,7 +225,7 @@
               </div>
 
               <div class="shift-box">
-                <div class="shift-box-title">🩺 Turno Angela <span class="muted-hint">(tocca per cambiare)</span></div>
+                <div class="shift-box-title">💼 Orario Angela <span class="muted-hint">(tocca per cambiare)</span></div>
                 <div id="angela-day-shift-info" class="shift-box-highlight teal"></div>
                 <div id="angela-shift-chips" class="shift-selector-row"></div>
               </div>
@@ -552,40 +553,65 @@
                 </div>
               </div>
             </details>
-
-            <!-- Bacheca Idee & Desideri per l'App -->
-            <details class="card collapsible-card" open>
-              <summary class="collapsible-summary">
-                <span>💡 Bacheca Idee per migliorare l'App <small id="ideas-open-badge" class="inline-count">0</small></span>
-                <span class="summary-chevron">▾</span>
-              </summary>
-              <div class="collapsible-body">
-                <p class="card-sub" style="margin-bottom:12px;">
-                  Avete un'idea (es. ricette svuota-frigo, pesare i pasti, film/serie visti)? Segnatela qui!
-                </p>
-                <form id="idea-add-form" class="stack-form">
-                  <textarea id="idea-text-input" class="input-field" rows="2" placeholder="Scrivi la tua idea o modifica..." required></textarea>
-                  <div class="form-footer-row">
-                    <select id="idea-cat-input" class="input-field" aria-label="Categoria idea">
-                      <option value="✨ Nuova Funzione">✨ Nuova Funzione</option>
-                      <option value="🥗 Cucina & Frigo">🥗 Cucina &amp; Frigo</option>
-                      <option value="🏋️ Allenamenti">🏋️ Allenamenti</option>
-                      <option value="🎬 Film & Serie">🎬 Film &amp; Serie</option>
-                      <option value="🎨 Grafica">🎨 Grafica</option>
-                    </select>
-                    <button type="submit" class="btn btn-primary btn-sm">🚀 Salva Idea</button>
-                  </div>
-                </form>
-                <div id="ideas-list" class="ideas-list"></div>
-              </div>
-            </details>
           </div>
         </div>
+      </section>
+
+      <!-- ====================================================================
+           TAB 5: IDEE AI — FILO DIRETTO COPPIA -> VAULT VIRGO (REAL-TIME)
+           ==================================================================== -->
+      <section id="view-idee" class="tab-view" aria-label="Idee AI e Vault Virgo">
+        <div class="view-header">
+          <div>
+            <span class="eyebrow-tag gold">🤖 Filo Diretto → Vault Virgo AI</span>
+            <h1 class="view-title" style="margin-top:6px;">💡 Idee, Domande &amp; Modifiche</h1>
+            <p class="view-subtitle">
+              Scrivete qui osservazioni, domande, idee o miglioramenti per l'app: tutto si salva in tempo reale su Supabase e arriva nel Vault Virgo per essere processato al PC!
+            </p>
+          </div>
+          <span id="ideas-open-badge" class="eyebrow-tag">0 da fare</span>
+        </div>
+
+        <article class="card">
+          <form id="idea-add-form" class="stack-form">
+            <div>
+              <label class="field-label" for="idea-text-input">Scrivi un'osservazione, una domanda o una modifica da fare</label>
+              <textarea id="idea-text-input" class="input-field" rows="4" placeholder="Es. Aggiungiamo la sezione svuota-frigo... / Vorrei cambiare il colore di... / Domanda per Virgo AI..." required></textarea>
+            </div>
+            <div class="form-footer-row">
+              <select id="idea-cat-input" class="input-field" aria-label="Categoria idea">
+                <option value="💬 Domanda / Osservazione AI">💬 Domanda / Osservazione AI</option>
+                <option value="✨ Nuova Funzione">✨ Nuova Funzione</option>
+                <option value="🥗 Cucina & Frigo">🥗 Cucina &amp; Frigo</option>
+                <option value="🏋️ Allenamenti">🏋️ Allenamenti</option>
+                <option value="🎬 Film & Serie">🎬 Film &amp; Serie</option>
+                <option value="🎨 Grafica & Bug">🎨 Grafica &amp; Bug</option>
+              </select>
+              <button type="submit" class="btn btn-primary">🚀 Invia a Virgo AI</button>
+            </div>
+          </form>
+        </article>
+
+        <article class="card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="card-heading">📋 Archivio Richieste &amp; Note</h2>
+              <p class="card-sub">Tocca una nota per segnarla come già fatta / riaprirla</p>
+            </div>
+            <div class="filter-bar" role="group" aria-label="Filtro idee">
+              <button type="button" class="filter-pill ideas-filter-btn active" data-ideas-filter="all">Tutte</button>
+              <button type="button" class="filter-pill ideas-filter-btn" data-ideas-filter="open">Da fare</button>
+              <button type="button" class="filter-pill ideas-filter-btn" data-ideas-filter="done">Fatte</button>
+            </div>
+          </div>
+
+          <div id="ideas-list" class="ideas-list"></div>
+        </article>
       </section>
     </main>
   </div>
 
-  <!-- Mobile Bottom Navigation Bar (4 Tab Grandi & Pulite) -->
+  <!-- Mobile Bottom Navigation Bar (5 Tab Chiare & Comode) -->
   <nav class="mobile-dock" aria-label="Menu mobile">
     <button type="button" class="dock-btn active" data-tab="oggi">
       <span class="dock-ico">🏠</span>
@@ -598,6 +624,10 @@
     <button type="button" class="dock-btn" data-tab="cucina">
       <span class="dock-ico">🛒</span>
       <span>Cucina</span>
+    </button>
+    <button type="button" class="dock-btn" data-tab="idee">
+      <span class="dock-ico">💡</span>
+      <span>Idee AI</span>
     </button>
     <button type="button" class="dock-btn" data-tab="profilo">
       <span class="dock-ico">👤</span>
@@ -661,6 +691,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=2.0"></script>
+  <script type="module" src="app.js?v=2.1"></script>
 </body>
 </html>
